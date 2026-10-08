@@ -1,3 +1,4 @@
+import { getAccessToken } from '../lib/authToken';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Save } from 'lucide-react';
@@ -24,7 +25,7 @@ const EditExpense = () => {
   const [groups, setGroups] = useState([]);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
+    const token = getAccessToken();
     if (!token) {
       navigate('/login');
       return;
@@ -42,17 +43,12 @@ const EditExpense = () => {
 
         // Format date and amount
         const rawDate = new Date(data.date);
-        const formattedDate = rawDate.toLocaleDateString('en-GB');
-        const formattedAmount = new Intl.NumberFormat('en-IN', {
-          style: 'decimal',
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2
-        }).format(data.amount);
+        const formattedDate = rawDate.toISOString().slice(0, 10);
 
         setForm({
           ...data,
           date: formattedDate,
-          amount: formattedAmount,
+          amount: String(data.amount),
           customCategory: '',
           group: data.group || 'Ungrouped',
           customGroup: ''
@@ -71,7 +67,7 @@ const EditExpense = () => {
   useEffect(() => {
     const fetchCategories = async () => {
       try {
-        const token = localStorage.getItem('token');
+        const token = getAccessToken();
         if (!token) return;
 
         const res = await axios.get('/meta/categories', {
@@ -96,7 +92,7 @@ const EditExpense = () => {
   useEffect(() => {
     const fetchGroups = async () => {
       try {
-        const token = localStorage.getItem('token');
+        const token = getAccessToken();
         if (!token) return;
 
         const res = await axios.get('/meta/groups', {
@@ -120,14 +116,9 @@ const EditExpense = () => {
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
-  const convertToISO = (dateStr) => {
-    const [day, month, year] = dateStr.split('/');
-    return new Date(`${year}-${month}-${day}`).toISOString();
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const token = localStorage.getItem('token');
+    const token = getAccessToken();
 
     const finalCategory = form.category === 'Custom' ? form.customCategory : form.category;
     const finalGroup = form.group === 'Custom' ? form.customGroup : form.group;
@@ -137,7 +128,7 @@ const EditExpense = () => {
       amount: parseFloat(form.amount),
       category: finalCategory,
       group: finalGroup === 'Ungrouped' ? null : finalGroup,
-      date: convertToISO(form.date)
+      date: form.date
     };
 
     try {
@@ -172,7 +163,7 @@ const EditExpense = () => {
       <form onSubmit={handleSubmit} className="bg-base-200 p-6 rounded-xl space-y-4 shadow-sm">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <input
-            type="text"
+            type="date"
             name="title"
             value={form.title}
             onChange={handleInputChange}
@@ -187,7 +178,7 @@ const EditExpense = () => {
             name="amount"
             value={form.amount}
             onChange={handleInputChange}
-            placeholder="Amount (₹)"
+            placeholder={`Amount (${form.currency || localStorage.getItem('currency') || 'INR'})`}
             className="input input-bordered w-full"
             required
           />
@@ -197,7 +188,6 @@ const EditExpense = () => {
             name="date"
             value={form.date}
             onChange={handleInputChange}
-            placeholder="dd/mm/yyyy"
             className="input input-bordered w-full"
             required
           />

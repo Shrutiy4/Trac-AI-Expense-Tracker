@@ -1,516 +1,75 @@
-# Trac — AI Expense Tracker
+# Trac personal finance tracker
 
-Trac is a full-stack AI-powered expense management platform designed to simplify personal finance tracking. It combines expense management, budgeting, analytics, receipt OCR, group expenses, and AI-generated spending insights in a single application.
+Trac is an existing React/Vite + Express/Mongoose application being evolved as a modular monolith. This repository documents both the uploaded baseline and changes made to it; the app does not include live Account Aggregator or SMS integrations.
 
-## Features
+## Implemented in this working copy
 
-* **User Authentication**
+- Account registration/login, short-lived access JWTs, rotated HttpOnly refresh cookies, logout, profile, password and currency preferences.
+- Owner-scoped expense and income CRUD, categories, context groups, goals, cursor pagination, idempotent create requests, and server-calculated summaries.
+- CSV preview, column mapping, validation, streaming parse, bounded writes, exact duplicate detection, likely-duplicate review, and row-level result reporting. Confirmed imports are Mongo-backed background jobs with frontend polling and owner-scoped history.
+- Receipt upload and OCR review using Mindee when configured. Upload returns promptly; a Mongo-backed worker records states, retries transient provider failures, and requires user confirmation before creating an expense.
+- Dashboard and analytics aggregation in MongoDB; AI answers simple totals deterministically and sends only bounded backend-derived facts to OpenRouter for explanations.
 
-  * User registration and login
-  * JWT-based authentication
-  * Protected API routes
-  * Password hashing with bcrypt
+The receipt/CSV workers and queued files use local persistent storage in this version, so do not scale the API to multiple hosts without shared object storage and separately scaled workers. Sensitive endpoint rate limits use shared atomic Mongo counters. GitHub Actions runs backend tests with MongoDB, frontend lint, and a production build; automated deployment/CD, backups, external error tracking, and live AA/SMS adapters are not configured. Redis caching is intentionally not configured without a measured cache need.
 
-* **Expense Management**
+## Architecture and learning guide
 
-  * Add, edit, view, and delete expenses
-  * Categorize expenses
-  * Search and manage expense history
-  * Support for multiple currencies
+- [Initial archive audit](docs/INITIAL_AUDIT.md) shows what was actually present before implementation.
+- [Current architecture and status](docs/ARCHITECTURE_STATUS.md) separates uploaded CURRENT, IMPLEMENTED NOW, ARCHITECTURALLY READY, and FUTURE work, and explains models, indexes, and migrations.
+- [End-to-end flows and interview notes](docs/FEATURE_FLOWS_AND_INTERVIEW.md) trace major UI actions through Axios, routes, middleware, controllers, services, database/providers, and back to React, with tradeoffs and interview follow-ups.
+- [Database migration steps](backend/scripts/README.md) lists one-time, backup-required index and currency migrations.
+- [Single-host container deployment](docs/DEPLOYMENT.md) explains the Docker image, Compose services, persistent files, reverse-proxy boundary, and migration steps.
 
-* **Dashboard**
+## Run locally
 
-  * Spending summaries
-  * Recent expenses
-  * Category-based spending information
-  * Weekly and monthly spending views
+Requirements: a supported Node.js release, npm, and MongoDB. Install dependencies separately:
 
-* **Analytics**
-
-  * Category-wise expense analysis
-  * Daily spending trends
-  * Monthly spending analysis
-  * Interactive data visualization
-
-* **Budget Management**
-
-  * Create weekly and monthly budgets
-  * Track spending against budgets
-  * Monitor budget progress
-  * Budget warnings and notifications
-
-* **AI-Powered Insights**
-
-  * Analyzes recent spending data
-  * Generates personalized spending suggestions
-  * Uses OpenRouter with Mistral 7B Instruct
-  * Provides recommendations based on spending patterns
-
-* **Receipt OCR**
-
-  * Upload expense receipts
-  * Automatically extract receipt information
-  * Uses the Mindee Expense Receipt API
-  * Reduces manual expense entry
-
-* **Group Expenses**
-
-  * Manage expenses associated with groups
-  * Support for shared expense management
-
----
-
-## Key Highlights
-
-* Full-stack React and Node.js architecture
-* REST API-based frontend/backend communication
-* JWT authentication and protected APIs
-* MongoDB and Mongoose for persistent data storage
-* AI-powered spending analysis
-* Automated receipt information extraction
-* Interactive financial analytics
-* Weekly and monthly budget tracking
-* Multi-currency expense management
-* External API integration for AI and OCR services
-
----
-
-## Tech Stack
-
-### Frontend
-
-* React 19
-* Vite
-* React Router
-* Tailwind CSS
-* DaisyUI
-* Recharts
-* Axios
-* React Dropzone
-* React Hot Toast
-* Lucide React
-
-### Backend
-
-* Node.js
-* Express.js
-* MongoDB
-* Mongoose
-* JWT
-* bcryptjs
-* Multer
-* Axios
-* dotenv
-
-### AI & External Services
-
-* OpenRouter
-* Mistral 7B Instruct
-* Mindee Expense Receipt OCR API
-
----
-
-## Architecture
-
-```text
-                    ┌─────────────────────┐
-                    │    React Frontend   │
-                    │                     │
-                    │  Dashboard          │
-                    │  Expenses           │
-                    │  Analytics          │
-                    │  Budgets            │
-                    │  AI Insights        │
-                    │  Receipt Upload     │
-                    └──────────┬──────────┘
-                               │
-                          REST API
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │   Express Backend   │
-                    │                     │
-                    │  Authentication     │
-                    │  Expense APIs       │
-                    │  Dashboard APIs     │
-                    │  Analytics APIs     │
-                    │  Budget APIs        │
-                    │  AI APIs            │
-                    │  OCR APIs           │
-                    └──────────┬──────────┘
-                               │
-                    ┌──────────┴──────────┐
-                    ▼                     ▼
-             ┌─────────────┐      ┌──────────────┐
-             │   MongoDB   │      │External APIs │
-             │             │      │              │
-             │ Users       │      │ OpenRouter   │
-             │ Expenses    │      │ Mindee OCR   │
-             │ Categories  │      │              │
-             │ Groups      │      └──────────────┘
-             └─────────────┘
-```
-
----
-
-## Project Structure
-
-```text
-Trac-AI-Expense-Tracker/
-│
-├── backend/
-│   ├── src/
-│   │   ├── config/
-│   │   ├── controllers/
-│   │   ├── middleware/
-│   │   ├── models/
-│   │   ├── routes/
-│   │   └── server.js
-│   │
-│   └── package.json
-│
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── assets/
-│   │   ├── lib/
-│   │   ├── utils/
-│   │   ├── App.jsx
-│   │   ├── index.css
-│   │   └── main.jsx
-│   │
-│   └── package.json
-│
-├── .gitignore
-├── package.json
-└── README.md
-```
-
----
-
-## AI-Powered Spending Suggestions
-
-Trac uses AI to convert raw spending data into personalized financial suggestions.
-
-### AI Workflow
-
-```text
-User Expenses
-      │
-      ▼
-Recent Expense Data
-      │
-      ▼
-Prompt Generation
-      │
-      ▼
-Backend AI Service
-      │
-      ▼
-OpenRouter
-      │
-      ▼
-Mistral 7B Instruct
-      │
-      ▼
-Spending Suggestions
-      │
-      ▼
-Trac Dashboard
-```
-
-The application analyzes recent expense information and generates concise recommendations based on observed spending patterns.
-
----
-
-## Receipt OCR
-
-Trac reduces manual expense entry through receipt processing.
-
-### OCR Workflow
-
-```text
-Receipt Image
-      │
-      ▼
-Frontend Upload
-      │
-      ▼
-Express + Multer
-      │
-      ▼
-Mindee OCR API
-      │
-      ▼
-Extracted Receipt Information
-      │
-      ▼
-Expense Workflow
-```
-
-The OCR integration allows relevant information to be extracted from uploaded receipts before being used in the expense workflow.
-
----
-
-## Analytics
-
-Trac provides multiple views of financial activity:
-
-* Category-wise spending
-* Daily spending trends
-* Monthly spending
-* Spending summaries
-* Interactive charts
-
-The frontend uses Recharts to visualize financial information and make spending patterns easier to identify.
-
----
-
-## Authentication & Security
-
-The backend uses JWT-based authentication to protect user-specific functionality.
-
-Security-related functionality includes:
-
-* JWT authentication
-* Password hashing using bcrypt
-* Protected API routes
-* User-specific data access
-* Authentication middleware
-* Environment variables for sensitive credentials
-* Backend-controlled external API integrations
-
-Sensitive credentials such as database passwords and API keys should never be committed to the repository.
-
----
-
-## API Modules
-
-| Module         | Purpose                                  |
-| -------------- | ---------------------------------------- |
-| Authentication | Registration and login                   |
-| Expenses       | Create, read, update and delete expenses |
-| Dashboard      | Spending summaries and dashboard data    |
-| Analytics      | Spending analysis and statistics         |
-| Budgets        | Budget creation and tracking             |
-| AI             | AI-generated spending suggestions        |
-| OCR            | Receipt processing                       |
-| Reports        | Expense reporting                        |
-| Categories     | Expense categorization                   |
-| Groups         | Group expense functionality              |
-| User Settings  | User preferences and settings            |
-
----
-
-## API Overview
-
-The backend exposes REST APIs for the main application modules.
-
-| Endpoint             | Method | Purpose                        |
-| -------------------- | ------ | ------------------------------ |
-| `/api/auth/register` | POST   | Register a new user            |
-| `/api/auth/login`    | POST   | Authenticate a user            |
-| `/api/expenses`      | GET    | Retrieve expenses              |
-| `/api/expenses`      | POST   | Create an expense              |
-| `/api/expenses/:id`  | PUT    | Update an expense              |
-| `/api/expenses/:id`  | DELETE | Delete an expense              |
-| `/api/analytics/*`   | GET    | Retrieve analytics data        |
-| `/api/dashboard/*`   | GET    | Retrieve dashboard information |
-| `/api/ai/*`          | POST   | Generate AI spending insights  |
-| `/api/ocr/*`         | POST   | Process receipt information    |
-
-All user-specific endpoints require authentication.
-
----
-
-## Development Architecture
-
-The project separates frontend responsibilities from backend business logic.
-
-### Frontend
-
-Responsible for:
-
-* User interface
-* Routing
-* Form handling
-* Data visualization
-* API communication
-* User interaction
-
-### Backend
-
-Responsible for:
-
-* Authentication
-* Authorization
-* Business logic
-* Database operations
-* Expense management
-* Analytics
-* AI integration
-* OCR integration
-* API responses
-
-### Database
-
-MongoDB stores application data including:
-
-* Users
-* Expenses
-* Categories
-* Groups
-* User settings
-
-### External Services
-
-The backend communicates with external services for:
-
-* AI-powered spending analysis
-* Receipt OCR
-
----
-
-## Challenges & Solutions
-
-### Reducing Manual Expense Entry
-
-Manually entering information from receipts can be time-consuming.
-
-**Solution:** Integrated receipt OCR so that information can be extracted from uploaded receipts and incorporated into the expense workflow.
-
-### Converting Raw Expenses into Insights
-
-Simply storing transactions does not provide meaningful financial insight.
-
-**Solution:** Added daily, monthly, and category-based analytics along with AI-generated spending suggestions.
-
-### Protecting Financial Data
-
-Financial information requires controlled access between users.
-
-**Solution:** Implemented JWT authentication, password hashing, protected routes, and user-specific data access.
-
-### Integrating External Services Securely
-
-AI and OCR services require external API credentials.
-
-**Solution:** External service communication is handled by the backend, keeping sensitive API credentials away from the frontend.
-
----
-
-## Getting Started
-
-### Prerequisites
-
-Make sure you have:
-
-* Node.js
-* npm
-* MongoDB or MongoDB Atlas
-
----
-
-## Installation
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/Shrutiy4/Trac-AI-Expense-Tracker.git
-cd Trac-AI-Expense-Tracker
-```
-
-### 2. Install Backend Dependencies
-
-```bash
+```sh
 cd backend
 npm install
 ```
 
-### 3. Install Frontend Dependencies
+Create `backend/.env` using [backend/.env.example](backend/.env.example), then start the API:
 
-```bash
-cd ../frontend
+```sh
+npm run dev
+```
+
+In another terminal:
+
+```sh
+cd frontend
 npm install
-```
-
----
-
-## Environment Variables
-
-Create a `.env` file inside the `backend` directory.
-
-Example:
-
-```env
-PORT=5000
-MONGO_URI=your_mongodb_connection_string
-JWT_SECRET=your_jwt_secret
-OPENROUTER_API_KEY=your_openrouter_api_key
-MINDEE_API_KEY=your_mindee_api_key
-```
-
-Replace the placeholder values with your own credentials.
-
-**Never commit real API keys, database credentials, or secrets to GitHub.**
-
----
-
-## Running the Application
-
-### Start the Backend
-
-From the `backend` directory:
-
-```bash
 npm run dev
 ```
 
-For production:
+The Vite app calls `http://localhost:5001/api` in development. For a single-host production-style container setup, follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). For a manual deployment, build the frontend with `npm run build` from `frontend/` and configure the API host, MongoDB, a JWT secret and independent `IDEMPOTENCY_SECRET` (each at least 32 characters), CORS origin, and persistent receipt/CSV job storage. The backend serves `frontend/dist` when `NODE_ENV=production`.
 
-```bash
-npm start
+`MINDEE_API_KEY` enables OCR; `OPENROUTER_API_KEY` enables explanatory AI responses. If either provider is absent, its feature reports that it is unavailable. Neither integration uses fake responses. `OPENROUTER_MODEL` can select a model. Never commit real secrets.
+
+## Important data and operation notes
+
+- Financial amounts are stored as currency amounts with a currency code. Changing a user's preferred currency affects new records; it does not convert history.
+- Income and Expense are separate collections because they have different validation and lifecycles. CSV normalizes both directions into a shared row shape before choosing a model.
+- The 15-minute access token stays in frontend module memory; page reloads restore it through the rotating HttpOnly refresh cookie. Logout revokes the refresh session, while any already-issued access token can remain valid for up to 15 minutes. Refresh-token replay detection revokes a family when a token from the last ten rotations is reused; older token hashes are not retained.
+- Account deletion sets a tombstone before cleanup, blocks new authenticated operations, cancels queued CSV imports, and returns `409` while a receipt or CSV worker is already processing. Retry deletion after active processing finishes; storage cleanup failures also leave the tombstone so deletion can be retried.
+- Exact fingerprints identify exact canonical matches. Cross-source near matches are surfaced for user review; they are not silently merged.
+- Goals track user-entered saved amounts. They are not a bank balance or verified savings account.
+- CSV import has a 10 MB file limit, 50,000 data-row limit, 200-column row limit, and 16,384-character field limit; it runs in a Mongo-backed worker in bounded batches. Its input file is kept on local persistent disk while processing; production multi-host deployment requires shared object storage and separately scaled workers. Split larger statements.
+- Receipt upload accepts JPEG, PNG, and WebP up to 5 MB. OCR suggestions are untrusted until the user reviews and confirms them.
+- MongoDB connection is required for the API to start. `/health/live` reports process liveness; `/health/ready` also checks MongoDB readiness.
+- Production security headers include a restrictive same-origin CSP and HSTS. If deployed behind a reverse proxy, set `TRUST_PROXY_HOPS` to the exact trusted proxy count; keep it `0` when Node receives client connections directly.
+- AA, SMS ingestion, forecasting, anomaly detection, distributed workers/object storage, Redis caching, and external observability are future work, not implemented integrations.
+
+## Verification
+
+Backend unit tests:
+
+```sh
+cd backend
+npm test
 ```
 
-### Start the Frontend
+The unit suite covers goal calculations, CSV parsing/date/amount normalization, merchant normalization and category hints, image signatures, AI intent and deterministic answers, refresh-token rotation conflict handling, idempotency validation, income validation, and fingerprints. The opt-in Mongo-backed security test is skipped unless `MONGODB_TEST_URI` is set; it still needs to run in an environment with installed backend dependencies. A production frontend build and visual/runtime review also remain.
 
-From the `frontend` directory:
-
-```bash
-npm run dev
-```
-
-Vite will display the local development URL in the terminal.
-
----
-
-## Production Build
-
-To create a production build:
-
-```bash
-npm run build
-```
-
----
-
-## Roadmap
-
-* [ ] Bank account / Account Aggregator integration
-* [ ] CSV transaction import
-* [ ] Automatic transaction categorization
-* [ ] Recurring expense detection
-* [ ] Spending anomaly detection
-* [ ] Financial forecasting
-* [ ] Advanced AI financial analysis
-* [ ] Mobile application
-* [ ] Automated financial reports
-
----
-
-## Author
-
-**Shruti**
-
-GitHub: **@Shrutiy4**
+The GitHub Actions workflow at `.github/workflows/ci.yml` installs both lockfiles, runs the backend unit suite, and builds the frontend for pushes and pull requests. It does not deploy the application.

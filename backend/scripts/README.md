@@ -1,0 +1,15 @@
+# One-time category index migration
+
+Before deploying the owner-scoped category model, run `npm run migrate:category-index` once with the production `MONGO_URI` configured and after taking a database backup. The script recomputes each existing `nameKey` with the same trim + Unicode NFKC + lowercase rule used by live writes, in bounded batches; it removes the old globally unique `name_1` index, checks for duplicate category names per owner, then creates the `{ createdBy: 1, nameKey: 1 }` unique index. If duplicates are found, it stops and prints labels to resolve; it does not delete category documents. Coordinate this migration with deployment because category writes should be paused while the index changes.
+
+Before deploying the explicit expense currency field, run `npm run migrate:expense-currency` with the same backup and deployment precautions. Legacy expenses are assigned their owner's configured currency; records without a matching user are explicitly defaulted to INR and counted in the output.
+
+Before enabling username/email uniqueness, run `npm run migrate:user-identities`. It detects case-insensitive collisions before lowercasing legacy values and creating unique indexes. Resolve printed identity conflicts with account owners/support; this script never merges or deletes users.
+
+Run `npm run migrate:group-index` with a backup before deploying the owner-scoped Group index. It uses the same bounded, Unicode-aware key backfill and collision check as the Category migration. Group is retained because it represents context such as Trip/Work/Family and is distinct from expense Category. The old global name index prevented separate users from reusing the same group label.
+
+Run `npm run migrate:goal-currency` before relying on currency-aware goal summaries. Existing goals take the currency configured on their owner at migration time; no exchange conversion is performed.
+
+Run `npm run migrate:income-indexes` after backup and before deploying the updated Income query paths. It creates owner/currency/date, owner/source/date, and owner/category/date cursor indexes (each includes `_id` for stable pagination) and removes the older source/date index that is fully covered by its replacement. These indexes support annual cash-flow aggregation, filtered income pages and cursor ordering; they add write and storage cost, so confirm with `explain()` and production-shaped benchmarks after deployment.
+
+Run `npm run migrate:expense-indexes` after backup and before deploying the updated Expense query paths. It creates owner/date/_id for the default expense cursor and owner/category/date/_id for category-filtered cursors, then removes the shorter obsolete category index after the replacements exist. Owner/currency/date/_id remains the index for currency-specific dashboard queries. This migration does not create the other model indexes; review their schema declarations and existing migrations separately. Compare query plans with `explain()` on representative data before and after rollout.

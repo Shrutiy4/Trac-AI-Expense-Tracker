@@ -1,0 +1,71 @@
+services:
+  mongo:
+    image: mongo:7.0
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:?Set MongoDB root username in .env.production}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?Set MongoDB root password in .env.production}
+      MONGO_INITDB_DATABASE: trac
+      MONGO_APP_USERNAME: ${MONGO_APP_USERNAME:?Set least-privilege app user in .env.production}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?Set least-privilege app password in .env.production}
+    volumes:
+      - mongo-data:/data/db
+      - ./deploy/mongo-init.js:/docker-entrypoint-initdb.d/20-trac-app-user.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping: 1}).ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - private
+
+  app:
+    build: .
+    restart: unless-stopped
+    init: true
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 5001
+      MONGO_URI: ${MONGO_URI:?Set least-privilege authenticated Mongo URI in .env.production}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.production}
+      IDEMPOTENCY_SECRET: ${IDEMPOTENCY_SECRET:?Set IDEMPOTENCY_SECRET in .env.production}
+      CORS_ORIGINS: ${CORS_ORIGINS:?Set the public frontend origin in .env.production}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+      RECEIPT_STORAGE_PATH: /app/backend/uploads/receipts
+      MINDEE_API_KEY: ${MINDEE_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-mistralai/mistral-small-3.2-24b-instruct:free}
+    ports:
+      - "127.0.0.1:${APP_PORT:-5001}:5001"
+    volumes:
+      - uploads:/app/backend/uploads
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 35s
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5001/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - private
+      - egress
+
+volumes:
+  mongo-data:
+  uploads:
+
+networks:
+  private:
+    internal: true
+  egress:

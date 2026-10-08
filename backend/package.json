@@ -5,7 +5,15 @@
   "main": "src/server.js",
   "scripts": {
     "dev": "nodemon src/server.js",
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "test": "node --test",
+    "migrate:category-index": "node scripts/migrate-category-index.js",
+    "migrate:expense-currency": "node scripts/migrate-expense-currency.js",
+    "migrate:user-identities": "node scripts/migrate-user-identities.js",
+    "migrate:group-index": "node scripts/migrate-group-index.js",
+    "migrate:goal-currency": "node scripts/migrate-goal-currency.js",
+    "migrate:income-indexes": "node scripts/migrate-income-indexes.js",
+    "migrate:expense-indexes": "node scripts/migrate-expense-indexes.js"
   },
   "keywords": [],
   "author": "",

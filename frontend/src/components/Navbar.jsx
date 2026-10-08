@@ -1,10 +1,17 @@
+import { getAccessToken, setAccessToken, clearAccessToken } from '../lib/authToken';
 import { useState, useEffect } from "react";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   CreditCard,
   BarChart3,
   Settings as SettingsIcon,
   LayoutDashboardIcon,
+  TrendingUp,
+  Target,
+  FileSpreadsheet,
+  FileImage,
+  Tags,
+  PieChart,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -12,17 +19,55 @@ import {
 import tracs from '../assets/tracs.png';
 import tracs_dark from '../assets/tracs_dark.png';
 import tracs_short from '../assets/tracs_short.png';
+import api from '../lib/axios';
 
 const navItems = [
   { name: "Dashboard", path: "/", icon: <LayoutDashboardIcon size={20} /> },
   { name: "Expenses", path: "/expenses", icon: <CreditCard size={20} /> },
+  { name: "Income", path: "/income", icon: <TrendingUp size={20} /> },
+  { name: "Goals", path: "/goals", icon: <Target size={20} /> },
+  { name: "Import CSV", path: "/import-csv", icon: <FileSpreadsheet size={20} /> },
+  { name: "Upload Receipt", path: "/upload-bill", icon: <FileImage size={20} /> },
+  { name: "Categories", path: "/categories", icon: <Tags size={20} /> },
+  { name: "Analytics", path: "/analytics", icon: <PieChart size={20} /> },
   { name: "Smart Insights", path: "/insights", icon: <BarChart3 size={20} /> },
   { name: "Settings", path: "/settings", icon: <SettingsIcon size={20} /> },
 ];
 
+const isNavItemActive = (pathname, itemPath) => itemPath === '/'
+  ? pathname === '/'
+  : pathname === itemPath || pathname.startsWith(`${itemPath}/`);
+
+let sessionRestorePromise = null;
+function restoreSessionAndCurrency() {
+  if (!sessionRestorePromise) {
+    sessionRestorePromise = (async () => {
+      if (!getAccessToken()) {
+        const { data } = await api.post('/auth/refresh');
+        setAccessToken(data.token);
+        if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
+      }
+      const { data: profile } = await api.get('/user/profile');
+      if (profile.theme) {
+        localStorage.setItem('theme', profile.theme);
+        document.documentElement.setAttribute('data-theme', profile.theme);
+      }
+      try {
+        const { data } = await api.get('/user/settings/currency');
+        localStorage.setItem('currency', data.currency || 'INR');
+      } catch (error) {
+        if (error.response?.status === 401) throw error;
+      }
+    })().finally(() => { sessionRestorePromise = null; });
+  }
+  return sessionRestorePromise;
+}
+
 const Navbar = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
   const [theme, setTheme] = useState(
     document.documentElement.getAttribute('data-theme') || 'autumn'
   );
@@ -42,6 +87,18 @@ const Navbar = () => {
   }, []);
 
   const logo = theme === 'halloween' ? tracs_dark : tracs;
+
+  useEffect(() => {
+    let active = true;
+    restoreSessionAndCurrency().then(() => { if (active) setAuthReady(true); }).catch((error) => {
+      clearAccessToken();
+      if (active && error.response?.status === 401) navigate('/login', { replace: true });
+      else if (active) setAuthReady(true);
+    });
+    return () => { active = false; };
+  }, [navigate]);
+
+  if (!authReady) return <div className="grid min-h-screen place-items-center bg-base-200"><span className="loading loading-spinner loading-lg text-primary" aria-label="Restoring session" /></div>;
 
   return (
     <div className="flex lg:flex-row h-screen w-full">
@@ -74,7 +131,7 @@ const Navbar = () => {
         {/* Navigation */}
         <nav className="flex flex-col gap-2 w-full">
           {navItems.map((item) => {
-            const isActive = location.pathname === item.path;
+            const isActive = isNavItemActive(location.pathname, item.path);
             return (
               <Link
                 key={item.path}
@@ -107,23 +164,24 @@ const Navbar = () => {
         </div>
 
         {/* Bottom Navbar for Mobile */}
-        <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-base-100 shadow-inner border-t p-1 flex justify-around z-50">
+        <nav aria-label="Primary navigation" className="lg:hidden fixed bottom-0 left-0 right-0 z-50 flex gap-1 overflow-x-auto border-t bg-base-100 p-1 shadow-inner overscroll-x-contain">
           {navItems.map((item) => {
-            const isActive = location.pathname === item.path;
+            const isActive = isNavItemActive(location.pathname, item.path);
             return (
               <Link
                 key={item.path}
                 to={item.path}
-                className={`btn btn-ghost flex flex-col items-center gap-1 text-xs ${
+                aria-current={isActive ? 'page' : undefined}
+                className={`btn btn-ghost min-w-[4.75rem] flex-none flex-col items-center gap-1 px-2 text-[10px] ${
                   isActive ? "bg-primary text-primary-content" : "text-base-content"
                 }`}
               >
                 {item.icon}
-                <span>{item.name}</span>
+                <span className="max-w-[4.25rem] truncate">{item.name}</span>
               </Link>
             );
           })}
-        </div>
+        </nav>
       </div>
     </div>
   );

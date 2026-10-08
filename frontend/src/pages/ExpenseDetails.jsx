@@ -1,9 +1,18 @@
+import { getAccessToken } from '../lib/authToken';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
 import api from '../lib/axios';
 import { toast } from 'react-hot-toast';
 import { formatCurrency } from '../utils/formatCurrency.js';
+
+const ingestionSourceLabels = {
+  MANUAL: 'Manual Entry',
+  CSV: 'CSV Import',
+  RECEIPT: 'Receipt OCR',
+  ACCOUNT_AGGREGATOR: 'Account Aggregator',
+  SMS: 'SMS Import',
+};
 
 const ExpenseDetails = () => {
   const navigate = useNavigate();
@@ -12,10 +21,9 @@ const ExpenseDetails = () => {
   const [expense, setExpense] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [currency, setCurrency] = useState(localStorage.getItem("currency") || "INR");
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
+    const token = getAccessToken();
     if (!token) {
       navigate('/login');
       return;
@@ -29,7 +37,7 @@ const ExpenseDetails = () => {
 
         const data = response.data;
         const rawDate = new Date(data.date);
-        const formattedDate = rawDate.toLocaleDateString('en-GB');
+        const formattedDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC' }).format(rawDate);
 
         setExpense({ ...data, date: formattedDate });
         setLoading(false);
@@ -48,7 +56,7 @@ const ExpenseDetails = () => {
 
   const handleDeleteConfirmed = async () => {
     try {
-      const token = localStorage.getItem('token');
+      const token = getAccessToken();
       await api.delete(`/expenses/${id}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -84,13 +92,13 @@ const ExpenseDetails = () => {
       <div className="bg-base-100 rounded-xl p-6 space-y-4 shadow-sm">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <DetailItem label="Title" value={expense.title} />
-          <DetailItem label="Amount" value={formatCurrency(expense.amount, currency)} />
+          <DetailItem label="Amount" value={formatCurrency(expense.amount, expense.currency || localStorage.getItem('currency') || 'INR')} />
           <DetailItem label="Date" value={expense.date} />
           <DetailItem label="Merchant" value={expense.merchant || '—'} />
           <DetailItem label="Payment Method" value={expense.paymentMethod || '—'} />
           <DetailItem label="Category" value={expense.category} />
           <DetailItem label="Group" value={expense.group || 'Ungrouped'} />
-          <DetailItem label="Input Mode" value={expense.inputMode || '—'} />
+          <DetailItem label="Added via" value={ingestionSourceLabels[expense.ingestionSource] || expense.inputMode || '—'} />
         </div>
 
         <div className="flex gap-4 pt-4">

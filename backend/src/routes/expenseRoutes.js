@@ -5,6 +5,7 @@ import {
     addExpense,
     updateExpense,
     deleteExpense,
+    markExpenseReviewed,
     getAllGroups,
     createGroup
 } from '../controllers/expenseController.js';
@@ -18,13 +19,15 @@ router.route('/')
 .get(getExpenses)
 .post(addExpense);
 
+router.get('/groups', getAllGroups);
+router.post('/groups', createGroup);
+
 router.route('/:id')
 .get(getExpense)
 .put(updateExpense)
 .delete(deleteExpense);
 
-router.get('/groups', getAllGroups);
-router.post('/groups', createGroup);
+router.patch('/:id/review', markExpenseReviewed);
 
 
 export default router;

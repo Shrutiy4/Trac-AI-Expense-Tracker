@@ -1,10 +1,15 @@
 import mongoose from 'mongoose';
+import { normalizedNameKey } from '../utils/nameNormalization.js';
 
-const CategorySchema = new mongoose.Schema({
-  name: { type: String, required: true, unique: true },
+const categorySchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true, maxlength: 50 },
+  nameKey: { type: String, required: true, lowercase: true, trim: true },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+}, { timestamps: true });
+
+categorySchema.pre('validate', function setNameKey() {
+  if (this.name) this.nameKey = normalizedNameKey(this.name);
 });
 
-CategorySchema.index({ name: 1, createdBy: 1 }, { unique: true }); // Unique per user
-
-export default mongoose.model('Category', CategorySchema);
+categorySchema.index({ createdBy: 1, nameKey: 1 }, { unique: true });
+export default mongoose.model('Category', categorySchema);

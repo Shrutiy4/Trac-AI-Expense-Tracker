@@ -4,7 +4,6 @@ import User from '../models/User.js';
 import dotenv from 'dotenv';
 
 dotenv.config();
-const JWT_SECRET = process.env.JWT_SECRET;
 
 const authMiddleware = async (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -18,23 +17,23 @@ const authMiddleware = async (req, res, next) => {
     return res.status(401).json({ message: 'Not authorized, no token' });
   }
 
+  if (!process.env.JWT_SECRET) return res.status(503).json({ message: 'Authentication is not configured.' });
+  let decoded;
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-
-    // ✅ Securely fetch user (excluding password)
-    const user = await User.findById(decoded.id).select('-password');
-    if (!user) {
-      return res.status(401).json({ message: 'User not found' });
-    }
-
-    // Attach user ID to request
-    req.user = { id: user._id };  // or simply use `decoded.id` if you trust the token
-    // req.user = decoded.id;
-
-    next();
+    decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
   } catch (err) {
-    console.error(err);
-    return res.status(401).json({ message: 'Invalid token' });
+    return res.status(401).json({ message: err.name === 'TokenExpiredError' ? 'Session expired. Please sign in again.' : 'Invalid token.' });
+  }
+
+  try {
+    const user = await User.findById(decoded.id).select('-password +deletionRequestedAt');
+    if (!user) return res.status(401).json({ message: 'User not found' });
+    const isAccountDeletionRetry = req.method === 'DELETE' && req.baseUrl === '/api/user' && req.path === '/delete';
+    if (user.deletionRequestedAt && !isAccountDeletionRetry) return res.status(410).json({ message: 'This account is being deleted.' });
+    req.user = { id: user._id };
+    next();
+  } catch {
+    return res.status(503).json({ message: 'Authentication service is temporarily unavailable.' });
   }
 };
 

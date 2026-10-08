@@ -1,229 +1,125 @@
-import React, { useState, useCallback, useEffect } from 'react';
-import { useDropzone } from 'react-dropzone';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, UploadCloud, ImagePlus } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, FileImage, Trash2, UploadCloud } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api from '../lib/axios'
+import api from '../lib/axios';
 
-const UploadBill = () => {
-  const [preview, setPreview] = useState(null);
-  const [file, setFile] = useState(null);
-  const [isDesktop, setIsDesktop] = useState(window.innerWidth >= 1024);
-  const [isProcessing, setIsProcessing] = useState(false);
+const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp'];
+const statusCopy = { UPLOADED: 'Saved · waiting for OCR', PROCESSING: 'Reading receipt details', PROCESSED: 'Ready to review', FAILED: 'Processing failed', DELETING: 'Deleting receipt' };
+const dateValue = (date) => date ? new Date(date).toISOString().slice(0, 10) : '';
 
+export default function UploadBill() {
   const navigate = useNavigate();
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState('');
+  const [receipt, setReceipt] = useState(null);
+  const [history, setHistory] = useState({ items: [], hasMore: false, nextCursor: null });
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyCursors, setHistoryCursors] = useState({ 1: null });
+  const [categories, setCategories] = useState([]);
+  const [fields, setFields] = useState({ title: '', amount: '', date: '', merchant: '', category: 'Other' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+
+  useEffect(() => { api.get('/meta/categories').then(({ data }) => setCategories(data)).catch(() => {}); }, []);
+  const loadHistory = useCallback(async () => {
+    try { const { data } = await api.get('/ocr', { params: { limit: 10, cursor: historyCursors[historyPage] || undefined } }); setHistory(data); }
+    catch { setError('Receipt history could not be loaded.'); }
+  }, [historyCursors, historyPage]);
+  useEffect(() => { loadHistory(); }, [loadHistory]);
+  useEffect(() => { if (!file) { setPreview(''); return undefined; } const url = URL.createObjectURL(file); setPreview(url); return () => URL.revokeObjectURL(url); }, [file]);
+  useEffect(() => {
+    if (!receipt || !['UPLOADED', 'PROCESSING'].includes(receipt.status)) return undefined;
+    const timer = window.setTimeout(async () => {
+      try { const { data } = await api.get(`/ocr/${receipt.id}`); setReceipt(data.receipt); setError(''); }
+      catch (err) { setError(err.response?.data?.message || 'Receipt status could not be refreshed.'); }
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [receipt]);
+
+  const chooseFile = (event) => {
+    const nextFile = event.target.files?.[0];
+    if (!nextFile) return;
+    if (!ACCEPTED.includes(nextFile.type) || nextFile.size > 5 * 1024 * 1024) { toast.error('Choose a JPEG, PNG, or WebP image under 5 MB.'); return; }
+    setReceipt(null); setError(''); setFile(nextFile);
+  };
+
+  const upload = async (event) => {
+    event.preventDefault();
+    if (!file) return;
+    setBusy(true); setError('');
+    const formData = new FormData(); formData.append('document', file);
+    try {
+      const { data } = await api.post('/ocr/upload', formData);
+      setReceipt(data.receipt);
+      await loadHistory();
+      toast.success('Receipt saved. OCR is processing in the background.');
+    } catch (err) { setError(err.response?.data?.message || 'Receipt could not be uploaded.'); }
+    finally { setBusy(false); }
+  };
 
   useEffect(() => {
-    const handleResize = () => {
-      setIsDesktop(window.innerWidth >= 1024);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+    if (receipt?.status !== 'PROCESSED') return;
+    const extracted = receipt.extracted || {};
+    setFields({ title: extracted.title || '', amount: extracted.amount ?? '', date: dateValue(extracted.date), merchant: extracted.merchant || '', category: extracted.category || 'Other' });
+  }, [receipt?.id, receipt?.status, receipt?.extracted]);
 
-  const onDrop = useCallback((acceptedFiles) => {
-    const uploaded = acceptedFiles[0];
-    if (uploaded) {
-      setFile(uploaded);
-      setPreview(URL.createObjectURL(uploaded));
-      toast.success('Bill uploaded successfully!');
-    }
-  }, []);
-
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    onDrop,
-    accept: { 'image/*': [] },
-    multiple: false,
-  });
-
-  const handleFileInput = (e) => {
-    const uploaded = e.target.files[0];
-    if (uploaded) {
-      setFile(uploaded);
-      setPreview(URL.createObjectURL(uploaded));
-      toast.success('Bill uploaded successfully!');
-    }
-  };
-
-  const handleMindeeResponse = (json) => {
+  const confirm = async (event) => {
+    event.preventDefault();
+    if (!receipt) return;
+    setBusy(true);
     try {
-      const prediction = json?.document?.inference?.prediction;
-      console.log("Mindee Prediction:", prediction);
-
-      const items = prediction.line_items || [];
-        const topItem = items.length > 0 ? items[0].description : null;
-
-        const title =
-        topItem?.length > 2
-            ? topItem
-            : prediction.supplier_name?.value ||
-            prediction.document_type?.value ||
-            'Untitled';
-
-      const amount = prediction.total_amount?.value || '';
-      const date = prediction.date?.value || '';
-      const currency = prediction.locale?.currency || '';
-      const category = prediction.category?.value || '';
-      const merchant = prediction.supplier_name?.value || '';
-
-      const knownCategories = [
-        'bills',
-        'entertainment',
-        'food',
-        'groceries',
-        'medical',
-        'shopping',
-        'subscriptions',
-        'transport',
-        'utilities',
-      ];
-      const isCustomCategory = category && !knownCategories.includes(category);
-
-      const extractedData = {
-        title,
-        amount,
-        date,
-        currency,
-        category: isCustomCategory ? 'Custom' : category || '',
-        customCategory: isCustomCategory ? category : '',
-        merchant
-      };
-
-      localStorage.setItem('ocrData', JSON.stringify(extractedData));
-      toast.success('Fields extracted from bill!');
-      navigate('/add-expense');
-    } catch (err) {
-      console.error("Error parsing Mindee response:", err);
-      toast.error("Could not extract fields from receipt.");
-    }
+      const { data } = await api.post(`/ocr/${receipt.id}/confirm`, { ...fields, amount: Number(fields.amount) });
+      toast.success(data.likelyDuplicate ? 'Expense saved and marked to review as a likely duplicate.' : data.idempotentReplay || data.exactDuplicate ? 'Existing matching expense linked.' : 'Expense added from receipt.');
+      navigate('/expenses');
+    } catch (err) { setError(err.response?.data?.message || 'Expense could not be confirmed.'); }
+    finally { setBusy(false); }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setIsProcessing(true); // Start processing
-
-    const formData = new FormData();
-    formData.append("document", file);
-
+  const removeReceipt = async () => {
+    if (!deleteTarget) return;
+    const item = deleteTarget;
     try {
-      const res = await api.post('/ocr/upload', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      });
-
-
-
-      const data = res.data;
-      console.log("Mindee OCR:", data);
-      handleMindeeResponse(data);
-    } catch (error) {
-      console.error("Mindee API error:", error);
-      toast.error("Receipt analysis failed");
-    } finally{
-        setIsProcessing(false); // Stop processing
-    }
+      await api.delete(`/ocr/${item.id}`);
+      setHistory((current) => ({ ...current, items: current.items.filter((receiptItem) => receiptItem.id !== item.id) }));
+      if (receipt?.id === item.id) { setReceipt(null); setFile(null); setPreview(''); }
+      setDeleteTarget(null);
+      toast.success(item.confirmedExpense ? 'Receipt image and record deleted. The confirmed expense remains.' : 'Receipt deleted.');
+    } catch (err) { setError(err.response?.data?.message || 'Receipt could not be deleted.'); }
   };
 
-  return (
-    <div className="max-w-2xl mx-auto p-4 sm:p-6">
-      <button
-        onClick={() => navigate(-1)}
-        className="btn btn-sm btn-ghost mb-4 flex items-center gap-2"
-      >
-        <ArrowLeft size={18} /> Back
-      </button>
-
-      <h2 className="text-2xl font-bold mb-2 text-primary">Upload Bill</h2>
-      <p className="text-base-content/80 mb-4">Choose how you want to upload your bill image</p>
-
-      <div className="flex flex-col gap-4">
-        {isDesktop && (
-          <>
-            <div
-              {...getRootProps()}
-              className={`border-dashed border-2 rounded-xl p-6 text-center cursor-pointer transition-all ${
-                isDragActive ? 'bg-base-300 border-info' : 'bg-base-200 border-base-content/30'
-              }`}
-            >
-              <input {...getInputProps()} />
-              <UploadCloud className="mx-auto mb-2 text-info" size={40} />
-              {isDragActive ? (
-                <p>Drop the image here ...</p>
-              ) : (
-                <p>Drag & drop a bill image, or click to select</p>
-              )}
-            </div>
-            <div className="divider text-xs">OR</div>
-          </>
-        )}
-
-        <div>
-          <label className="text-sm font-medium mb-2 block">Upload via file picker</label>
-          <input
-            type="file"
-            accept="image/*"
-            onChange={handleFileInput}
-            className="file-input file-input-bordered w-full 
-                      [&::file-selector-button]:bg-primary 
-                      [&::file-selector-button]:text-white 
-                      [&::file-selector-button]:hover:bg-primary/90"
-          />
-        </div>
-
-        {!isDesktop && (
-          <div className="mt-4">
-            <label htmlFor="cameraInput" className="btn btn-outline btn-accent w-full flex items-center gap-2">
-              <ImagePlus size={18} />
-              Capture via Camera
-            </label>
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              id="cameraInput"
-              className="hidden"
-              onChange={(e) => {
-                const uploaded = e.target.files[0];
-                if (uploaded) {
-                  setFile(uploaded);
-                  setPreview(URL.createObjectURL(uploaded));
-                  toast.success("Bill captured from camera!");
-                }
-              }}
-            />
-          </div>
-        )}
-
-      </div>
-
-      {preview && (
-        <div className="mt-6 bg-base-100 rounded border p-2">
-          <img
-            src={preview}
-            alt="Preview"
-            className="w-full max-h-64 object-contain rounded"
-          />
-        </div>
-      )}
-
-      <button
-        className="btn btn-primary w-full mt-6"
-        onClick={handleSubmit}
-        disabled={!file || isProcessing}
-        >
-        {isProcessing ? (
-            <>
-            <span className="loading loading-spinner loading-sm mr-2" />
-            Processing...
-            </>
-        ) : (
-            'Process Bill'
-        )}
-        </button>
-
-    </div>
-  );
-};
-
-export default UploadBill;
+  return <main className="mx-auto max-w-3xl space-y-6 p-2 sm:p-4">
+    <button onClick={() => navigate(-1)} className="btn btn-sm btn-ghost"><ArrowLeft size={18} /> Back</button>
+    <header className="rounded-3xl bg-base-100 p-6 shadow-sm"><p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary">Receipt capture</p><h1 className="mt-1 text-3xl font-bold">Upload receipt</h1><p className="mt-2 text-base-content/60">OCR runs in the background. Check the extracted fields before adding an expense.</p></header>
+    {!receipt && <section className="card border border-base-300 bg-base-100 shadow-sm"><form className="card-body gap-5" onSubmit={upload}>
+      <div className="rounded-2xl border-2 border-dashed border-base-300 bg-base-200 p-8 text-center"><UploadCloud className="mx-auto text-primary" size={38} /><p className="mt-3 font-semibold">Choose a receipt image</p><p className="mt-1 text-sm text-base-content/60">JPEG, PNG, or WebP · up to 5 MB</p><input aria-label="Receipt image file" type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseFile} className="file-input file-input-bordered mt-5 w-full max-w-md" /></div>
+      {preview && <div className="rounded-2xl bg-base-200 p-3"><img src={preview} alt="Receipt preview" className="mx-auto max-h-96 rounded-lg object-contain" /><p className="mt-2 flex items-center justify-center gap-2 text-sm text-base-content/65"><FileImage size={16} />{file?.name}</p></div>}
+      {error && <div role="alert" className="alert alert-error">{error}</div>}
+      <button className="btn btn-primary rounded-xl" disabled={!file || busy}>{busy ? 'Uploading…' : 'Upload and process'}</button>
+    </form></section>}
+    {receipt && <section className="card border border-base-300 bg-base-100 shadow-sm"><div className="card-body">
+      <div className="flex items-center gap-3"><span className={`badge ${receipt.status === 'FAILED' ? 'badge-error' : receipt.status === 'PROCESSED' ? 'badge-success' : 'badge-info'} badge-lg`}>{statusCopy[receipt.status]}</span>{['UPLOADED', 'PROCESSING'].includes(receipt.status) && <span className="loading loading-spinner loading-sm" />}</div>
+      {receipt.status === 'FAILED' && <div role="alert" className="alert alert-error mt-3"><span>{receipt.lastError || 'OCR could not process this receipt.'}</span><button className="btn btn-sm" onClick={async () => { try { const { data } = await api.post(`/ocr/${receipt.id}/retry`); setReceipt(data.receipt); setError(''); } catch (err) { setError(err.response?.data?.message || 'Receipt retry could not be queued.'); } }}>Retry OCR</button><button className="btn btn-sm btn-ghost" onClick={() => { setReceipt(null); setFile(null); }}>Upload another</button></div>}
+      {receipt.status === 'PROCESSED' && <>
+        <div className="alert alert-info mt-3"><CheckCircle2 size={18} /><span>Review the extracted values. OCR can misread receipts; nothing is added until you confirm.</span></div>
+        {preview && <img src={preview} alt="Uploaded receipt" className="mx-auto max-h-64 rounded-xl object-contain" />}
+        <form onSubmit={confirm} className="mt-3 grid gap-4 sm:grid-cols-2">
+          <label className="form-control sm:col-span-2"><span className="label-text mb-1">Expense title</span><input className="input input-bordered rounded-xl" maxLength="120" required value={fields.title} onChange={(event) => setFields({ ...fields, title: event.target.value })} /></label>
+          <label className="form-control"><span className="label-text mb-1">Total amount ({receipt.extracted?.currency || 'INR'})</span><input className="input input-bordered rounded-xl" type="number" min="0.01" step="0.01" required value={fields.amount} onChange={(event) => setFields({ ...fields, amount: event.target.value })} /></label>
+          <label className="form-control"><span className="label-text mb-1">Purchase date</span><input className="input input-bordered rounded-xl" type="date" required value={fields.date} onChange={(event) => setFields({ ...fields, date: event.target.value })} /></label>
+          <label className="form-control"><span className="label-text mb-1">Merchant</span><input className="input input-bordered rounded-xl" maxLength="120" value={fields.merchant} onChange={(event) => setFields({ ...fields, merchant: event.target.value })} /></label>
+          <label className="form-control"><span className="label-text mb-1">Category</span><select className="select select-bordered rounded-xl" value={fields.category} onChange={(event) => setFields({ ...fields, category: event.target.value })}>{categories.map((item) => <option key={item}>{item}</option>)}</select></label>
+          {error && <div role="alert" className="alert alert-error sm:col-span-2">{error}</div>}
+          <div className="sm:col-span-2 flex flex-col-reverse justify-end gap-2 sm:flex-row"><button type="button" className="btn btn-ghost rounded-xl" onClick={() => { setReceipt(null); setFile(null); }}>Discard review</button><button className="btn btn-primary rounded-xl" disabled={busy}>{busy ? 'Saving…' : 'Confirm and add expense'}</button></div>
+        </form>
+      </>}
+      {['UPLOADED', 'PROCESSING'].includes(receipt.status) && <p className="mt-2 text-sm text-base-content/60">The upload request has finished. This page checks processing status automatically.</p>}
+    </div></section>}
+    <section className="card border border-base-300 bg-base-100 shadow-sm"><div className="card-body"><h2 className="card-title">Recent receipts</h2>
+      {history.items.length === 0 ? <p className="py-5 text-sm text-base-content/60">Uploaded receipts and their processing states will appear here.</p> : <ul className="divide-y divide-base-200">{history.items.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="font-medium">{item.extracted?.merchant || item.extracted?.title || `Receipt ${item.id.slice(-6)}`}</p><p className="text-xs text-base-content/60">{new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(item.createdAt))}</p></div><div className="flex items-center gap-2"><span className={`badge ${item.status === 'FAILED' ? 'badge-error' : item.status === 'PROCESSED' ? 'badge-success' : item.status === 'DELETING' ? 'badge-ghost' : 'badge-info'}`}>{item.status}</span><button className="btn btn-sm btn-ghost" disabled={item.status === 'DELETING'} onClick={async () => { try { const { data } = await api.get(`/ocr/${item.id}`); setReceipt(data.receipt); setError(''); } catch (err) { setError(err.response?.data?.message || 'Receipt could not be opened.'); } }}>{item.status === 'PROCESSED' ? 'Review' : 'View'}</button><button className="btn btn-sm btn-ghost text-error" disabled={item.status === 'PROCESSING' || item.status === 'DELETING'} aria-label={`Delete receipt ${item.extracted?.merchant || item.originalName || item.id}`} title="Delete receipt image and record" onClick={() => setDeleteTarget(item)}><Trash2 size={16} /></button></div></li>)}</ul>}
+      <div className="flex items-center justify-between border-t border-base-200 pt-3"><span className="text-xs text-base-content/60">Page {historyPage}</span><div className="join"><button className="btn btn-sm join-item" disabled={historyPage <= 1} onClick={() => setHistoryPage((value) => Math.max(1, value - 1))}>Previous</button><button className="btn btn-sm join-item" disabled={!history.hasMore} onClick={() => { setHistoryCursors((value) => ({ ...value, [historyPage + 1]: history.nextCursor })); setHistoryPage((value) => value + 1); }}>Next</button></div></div>
+    </div></section>
+    {deleteTarget && <dialog className="modal modal-open" aria-labelledby="delete-receipt-title"><div className="modal-box rounded-3xl"><h2 id="delete-receipt-title" className="text-xl font-bold">Delete this receipt?</h2><p className="mt-2 text-base-content/65">This removes the uploaded image and receipt record. {deleteTarget.confirmedExpense ? 'The confirmed expense will remain in your expense history.' : 'It will not create or remove an expense.'}</p><div className="modal-action"><button className="btn btn-ghost rounded-xl" onClick={() => setDeleteTarget(null)}>Cancel</button><button className="btn btn-error rounded-xl" onClick={removeReceipt}>Delete receipt</button></div></div><form method="dialog" className="modal-backdrop"><button aria-label="Close dialog" onClick={() => setDeleteTarget(null)}>Close</button></form></dialog>}
+  </main>;
+}

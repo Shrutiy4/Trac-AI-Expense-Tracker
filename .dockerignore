@@ -1,0 +1,10 @@
+.git
+.github
+.codex
+.agents
+**/node_modules
+**/dist
+**/uploads
+**/.env*
+*.zip
+npm-debug.log*

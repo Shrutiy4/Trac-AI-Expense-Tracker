@@ -1,0 +1,54 @@
+import { formatCurrency } from '../utils/formatCurrency.js';
+
+function SummaryCard({ period, data, currency }) {
+  if (!data) return null;
+  const metrics = [
+    ['Income', data.income],
+    ['Expenses', data.expenses],
+    ['Net savings', data.netSavings],
+    ['Savings rate', data.savingsRatePercent == null ? null : `${data.savingsRatePercent}%`],
+  ];
+  return <section className="rounded-xl border border-base-300 bg-base-100 p-4">
+    <h3 className="font-semibold">{period}</h3>
+    <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {metrics.map(([label, value]) => <div key={label}><dt className="text-xs text-base-content/60">{label}</dt><dd className="mt-1 font-semibold">{value === null ? '—' : typeof value === 'number' ? formatCurrency(value, currency) : value}</dd></div>)}
+    </dl>
+  </section>;
+}
+
+export default function VerifiedFinancialFacts({ facts = [], unverifiedAnswer = false }) {
+  if (!facts.length) return null;
+  return <section className="mt-5 space-y-3" aria-label="Backend verified financial figures">
+    <h3 className="font-semibold text-base-content">Verified figures from your records</h3>
+    {unverifiedAnswer && <div role="status" className="alert alert-warning"><span>The AI explanation included a number that could not be verified, so it was replaced. These figures come directly from backend calculations.</span></div>}
+    {facts.map(({ name, result }, index) => {
+      if (name === 'get_monthly_summary') return <div key={`${name}-${index}`} className="space-y-3">
+        <SummaryCard period={`Current month · ${result.period?.currentMonth || ''}`} data={result.currentMonth} currency={result.currency} />
+        <SummaryCard period={`Previous month · ${result.period?.previousMonth || ''}`} data={result.previousMonth} currency={result.currency} />
+      </div>;
+      if (name === 'get_category_spending') return <section key={`${name}-${index}`} className="rounded-xl border border-base-300 bg-base-100 p-4">
+        <h3 className="font-semibold">Category spending · {result.period?.currentMonth || 'current month'}</h3>
+        {result.categories?.length ? <ul className="mt-3 divide-y divide-base-200">{result.categories.map((item) => <li key={item.category} className="flex justify-between gap-3 py-2"><span className="truncate">{item.category}</span><span className="text-right"><strong>{formatCurrency(item.currentMonth, result.currency)}</strong><span className="ml-2 text-xs text-base-content/55">previous {formatCurrency(item.previousMonth, result.currency)}</span></span></li>)}</ul> : <p className="mt-2 text-sm text-base-content/60">No category totals are available for these months.</p>}
+      </section>;
+      if (name === 'get_goal_progress') return <section key={`${name}-${index}`} className="rounded-xl border border-base-300 bg-base-100 p-4">
+        <h3 className="font-semibold">Goal facts</h3>
+        {result.goals?.length ? <ul className="mt-3 space-y-3">{result.goals.map((goal, goalIndex) => {
+          const scenario = goal.affordabilityScenario;
+          return <li key={`${goal.title}-${goalIndex}`} className="rounded-lg bg-base-200 p-3">
+            <div className="flex justify-between gap-3"><strong className="truncate">{goal.title}</strong><span>{goal.progressPercentage}%</span></div>
+            <p className="mt-2 text-sm text-base-content/70">Saved {formatCurrency(goal.saved, goal.currency)} of {formatCurrency(goal.target, goal.currency)} · {formatCurrency(goal.remainingAmount, goal.currency)} remaining</p>
+            <p className="text-sm text-base-content/70">Required monthly saving: {goal.requiredMonthlySaving === null ? 'Deadline passed' : formatCurrency(goal.requiredMonthlySaving, goal.currency)}</p>
+            {scenario && <div className="mt-3 border-t border-base-300 pt-3 text-sm">
+              <p className="font-semibold">Historical pace scenario · {scenario.horizonMonths} months</p>
+              {scenario.projectionAvailable
+                ? <p className="mt-1 text-base-content/70">Assumed monthly contribution from recent average net savings: {formatCurrency(scenario.monthlyContributionAssumption, scenario.currency)}. {scenario.assessment === 'WITHIN_HISTORICAL_PACE' ? 'The target is within' : 'The target is above'} that historical pace. Projected balance: {formatCurrency(scenario.projectedBalance, scenario.currency)} · projected shortfall: {formatCurrency(scenario.projectedShortfall, scenario.currency)}.</p>
+                : <p className="mt-1 text-base-content/70">Projection unavailable: {scenario.reason}</p>}
+              <p className="mt-1 text-xs text-base-content/55">This is a scenario based on recorded history, not a guarantee or verified cash balance.</p>
+            </div>}
+          </li>;
+        })}</ul> : <p className="mt-2 text-sm text-base-content/60">No active goals are available.</p>}
+      </section>;
+      return null;
+    })}
+  </section>;
+}

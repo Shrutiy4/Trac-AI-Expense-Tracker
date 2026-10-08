@@ -1,10 +1,16 @@
 import express from 'express';
-import multer from 'multer';
-import { ocrController } from '../controllers/ocrController.js';
+import authMiddleware from '../middleware/authMiddleware.js';
+import { rateLimit } from '../middleware/rateLimit.js';
+import { reserveIngestionLease } from '../middleware/ingestionLease.js';
+import { confirmReceipt, createReceipt, deleteReceipt, getReceipt, listReceipts, receiveReceipt, retryReceipt } from '../controllers/receiptController.js';
 
 const router = express.Router();
-const upload = multer();
-
-router.post('/upload', upload.single('document'), ocrController);
+router.use(authMiddleware);
+router.get('/', listReceipts);
+router.post('/upload', rateLimit({ windowMs: 60 * 60 * 1000, max: 20, key: (req) => req.user.id, message: 'Receipt upload limit reached. Try again later.' }), reserveIngestionLease, receiveReceipt, createReceipt);
+router.post('/:id/confirm', rateLimit({ windowMs: 15 * 60 * 1000, max: 20, key: (req) => req.user.id }), confirmReceipt);
+router.post('/:id/retry', rateLimit({ windowMs: 15 * 60 * 1000, max: 5, key: (req) => req.user.id }), retryReceipt);
+router.delete('/:id', deleteReceipt);
+router.get('/:id', getReceipt);
 
 export default router;

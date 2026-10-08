@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react'
+import { getAccessToken } from '../lib/authToken';
+import React, { useEffect, useRef, useState } from 'react'
 import PieChartComponent from '../components/charts/PieChartComponent'
 import LineChartComponent from '../components/charts/LineChartComponent'
 import BarChartComponent from '../components/charts/BarChartComponent'
 import InsightsPanel from '../components/InsightsPanel'
+import VerifiedFinancialFacts from '../components/VerifiedFinancialFacts'
 import api from '../lib/axios'
 import { useNavigate } from 'react-router-dom'
 
@@ -29,9 +31,16 @@ const SmartInsights = () => {
   const [lineData, setLineData] = useState([])
   const [barData, setBarData] = useState([])
   const [insights, setInsights] = useState('Loading AI suggestions...')
+  const [verifiedFacts, setVerifiedFacts] = useState([])
+  const [answerVerified, setAnswerVerified] = useState(null)
+  const [question, setQuestion] = useState('');
+  const [asking, setAsking] = useState(false);
+  const activeInsightsRequest = useRef(null);
+  const [chartsLoading, setChartsLoading] = useState(true);
+  const [chartsError, setChartsError] = useState('');
 
-  const currentYear = new Date().getFullYear();
-  const currentMonth = new Date().getMonth() + 1;
+  const currentYear = new Date().getUTCFullYear();
+  const currentMonth = new Date().getUTCMonth() + 1;
 
   const [pieYear, setPieYear] = useState(currentYear);
   const [lineMonth, setLineMonth] = useState(currentMonth);
@@ -40,53 +49,110 @@ const SmartInsights = () => {
 
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
+    const token = getAccessToken();
     if (!token) {
       navigate('/login');
       return;
     }
 
-    const fetchData = async () => {
+    const controller = new AbortController();
+    const fetchCharts = async () => {
+      setChartsLoading(true);
+      setChartsError('');
       try {
         const headers = { Authorization: `Bearer ${token}` };
 
-        const [pieRes, lineRes, barRes, allExpensesRes] = await Promise.all([
-          api.get(`/analytics/category-this-year?year=${pieYear}`, { headers }),
-          api.get(`/analytics/daily-this-month?month=${lineMonth}&year=${lineYear}`, { headers }),
-          api.get(`/analytics/monthly-this-year?year=${barYear}`, { headers }),
-          api.get('/expenses', { headers })
+        const [pieRes, lineRes, barRes] = await Promise.all([
+          api.get(`/analytics/category-this-year?year=${pieYear}`, { headers, signal: controller.signal }),
+          api.get(`/analytics/daily-this-month?month=${lineMonth}&year=${lineYear}`, { headers, signal: controller.signal }),
+          api.get(`/analytics/monthly-this-year?year=${barYear}`, { headers, signal: controller.signal })
         ]);
-
 
         setPieData(pieRes.data);
         setLineData(lineRes.data);
         setBarData(barRes.data);
-
-        generateAISuggestions(allExpensesRes.data, headers);
       } catch (err) {
-        console.error('Error fetching analytics or expenses:', err);
-        setInsights(['Error fetching data. Please try again later.']);
+        if (!controller.signal.aborted) {
+          console.error('Error fetching analytics:', err);
+          setChartsError('Unable to load charts. Please try again.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setChartsLoading(false);
       }
     };
 
-    const generateAISuggestions = async (expenses, headers) => {
-      try {
-        const res = await api.post('/ai/suggestions', { expenses }, { headers });
-        const text = res.data.suggestions || 'No insights available.';
-
-        const suggestionsArray = text.split('\n').filter(line =>
-          line.trim() && (line.startsWith('-') || line.startsWith('•') || line.startsWith('🔹') || line.match(/^\d+[.)]/))
-        );
-
-        setInsights(suggestionsArray.length > 0 ? suggestionsArray : [text]);
-      } catch (err) {
-        console.error('Error generating AI suggestions:', err);
-        setInsights(['Failed to generate AI suggestions.']);
-      }
-    };
-
-    fetchData();
+    fetchCharts();
+    return () => controller.abort();
   }, [navigate, pieYear, lineMonth, lineYear, barYear]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    activeInsightsRequest.current = controller;
+    const token = getAccessToken();
+    if (!token) {
+      navigate('/login');
+      return () => controller.abort();
+    }
+
+    api.post('/ai/suggestions', {}, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    }).then(({ data }) => {
+      const text = data.answer || 'No insights available.';
+      const suggestionsArray = text.split('\n').filter(line =>
+        line.trim() && (line.startsWith('-') || line.startsWith('•') || line.startsWith('🔹') || line.match(/^\d+[.)]/))
+      );
+      setInsights(suggestionsArray.length > 0 ? suggestionsArray : [text]);
+      setVerifiedFacts(data.facts || []);
+      setAnswerVerified(data.answerVerified ?? null);
+    }).catch((error) => {
+      if (!controller.signal.aborted) {
+        console.error('Error generating AI suggestions:', error);
+        setInsights([error.response?.data?.message || 'AI insights are temporarily unavailable.']);
+        setVerifiedFacts([]);
+        setAnswerVerified(null);
+      }
+    }).finally(() => {
+      if (activeInsightsRequest.current === controller) activeInsightsRequest.current = null;
+    });
+    return () => {
+      controller.abort();
+      if (activeInsightsRequest.current === controller) activeInsightsRequest.current = null;
+    };
+  }, [navigate]);
+
+  useEffect(() => () => {
+    activeInsightsRequest.current?.abort();
+    activeInsightsRequest.current = null;
+  }, []);
+
+  const askQuestion = async (event) => {
+    event.preventDefault();
+    if (!question.trim()) return;
+    activeInsightsRequest.current?.abort();
+    const controller = new AbortController();
+    activeInsightsRequest.current = controller;
+    setAsking(true);
+    setInsights(['Checking your question…']);
+    setVerifiedFacts([]);
+    setAnswerVerified(null);
+    try {
+      const { data } = await api.post('/ai/suggestions', { question: question.trim().slice(0, 500) }, { signal: controller.signal });
+      setInsights([data.answer || 'No answer was returned.']);
+      setVerifiedFacts(data.facts || []);
+      setAnswerVerified(data.answerVerified ?? null);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setInsights([error.response?.data?.message || 'AI insights are temporarily unavailable.']);
+      setVerifiedFacts([]);
+      setAnswerVerified(null);
+    } finally {
+      if (activeInsightsRequest.current === controller) {
+        activeInsightsRequest.current = null;
+        setAsking(false);
+      }
+    }
+  };
 
 
   return (
@@ -155,11 +221,18 @@ const SmartInsights = () => {
           <BarChartComponent data={barData} />
         </div>
       </div>
+      {(chartsLoading || chartsError) && (
+        <p role={chartsError ? 'alert' : 'status'} className={chartsError ? 'text-error' : 'text-base-content/70'}>
+          {chartsError || 'Loading analytics charts…'}
+        </p>
+      )}
 
       {/* AI Insights Panel */}
       <div className="bg-base-100 p-6 rounded-xl shadow">
         <h2 className="text-xl font-bold text-primary mb-4">AI-Powered Suggestions 💡</h2>
+        <form onSubmit={askQuestion} className="mb-5 flex flex-col gap-2 sm:flex-row"><input className="input input-bordered min-w-0 flex-1" maxLength="500" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about spending, savings, or an active goal" aria-label="Ask a finance question" /><button className="btn btn-primary" disabled={asking || !question.trim()}>{asking ? 'Thinking…' : 'Ask'}</button></form>
         <InsightsPanel suggestions={insights} />
+        <VerifiedFinancialFacts facts={verifiedFacts} unverifiedAnswer={answerVerified === false} />
       </div>
     </div>
   )

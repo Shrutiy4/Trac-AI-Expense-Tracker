@@ -1,11 +1,13 @@
 import express from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
-import { addCategory, addGroup, deleteGroup, getCategories, getGroups } from '../controllers/metaController.js';
+import { addCategory, addGroup, deleteCategory, deleteGroup, getCategories, getGroups, listManagedCategories } from '../controllers/metaController.js';
 
 const router = express.Router();
 
 // Get all categories for user
 router.get('/categories', authMiddleware, getCategories);
+router.get('/categories/manage', authMiddleware, listManagedCategories);
+router.delete('/categories/:id', authMiddleware, deleteCategory);
 
 // Get all groups for user
 router.get('/groups', authMiddleware, getGroups);

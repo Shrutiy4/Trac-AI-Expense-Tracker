@@ -10,29 +10,65 @@ import ocrRoutes from './routes/ocrRoutes.js';
 import metaRoutes from './routes/metaRoutes.js';
 import analyticsRoutes from './routes/analyticsRoutes.js';
 import aiRoutes from './routes/aiRoutes.js';
+import incomeRoutes from './routes/incomeRoutes.js';
+import goalRoutes from './routes/goalRoutes.js';
+import csvRoutes from './routes/csvRoutes.js';
 
 import path from "path";
+import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import mongoose from 'mongoose';
+import errorHandler from './middleware/errorHandler.js';
+import { startReceiptWorker } from './workers/receiptWorker.js';
+import { startCsvImportWorker } from './workers/csvImportWorker.js';
+import { getAllowedOrigins, isAllowedOrigin } from './config/allowedOrigins.js';
+import { logSafeError } from './utils/safeLogger.js';
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5001;
-const __dirname = path.resolve();
+if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) throw new Error('JWT_SECRET must contain at least 32 characters in production.');
+if (process.env.NODE_ENV === 'production' && (!process.env.IDEMPOTENCY_SECRET || process.env.IDEMPOTENCY_SECRET.length < 32)) throw new Error('IDEMPOTENCY_SECRET must contain at least 32 characters in production.');
+const trustedProxyHops = process.env.TRUST_PROXY_HOPS === undefined ? 0 : Number(process.env.TRUST_PROXY_HOPS);
+if (!Number.isInteger(trustedProxyHops) || trustedProxyHops < 0 || trustedProxyHops > 5) throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 5.');
+app.set('trust proxy', trustedProxyHops);
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 
-if(process.env.NODE_ENV !== "production"){
-    app.use(cors({
-        origin:"http://localhost:5173",
-    }));
-}
+const allowedOrigins = getAllowedOrigins();
+app.use(cors({ origin(origin, callback) { if (!origin || isAllowedOrigin(origin, allowedOrigins)) return callback(null, true); return callback(new Error('Origin is not allowed by CORS.')); }, credentials: true }));
 
-app.use(express.json());
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  const startedAt = process.hrtime.bigint();
+  req.requestId = randomUUID();
+  res.setHeader('X-Request-ID', req.requestId);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; upgrade-insecure-requests");
+    res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+  }
+  res.on('finish', () => {
+    const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+    console.log(JSON.stringify({ level: res.statusCode >= 500 ? 'error' : 'info', event: 'http_request', requestId: req.requestId, method: req.method, route: `${req.baseUrl}${req.route?.path || ''}`, status: res.statusCode, durationMs: Math.round(durationMs * 100) / 100 }));
+  });
+  next();
+});
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
 // app.get('/', (req, res) => {
 //     res.send('API is running...');
 // });
 
 app.use('/api/expenses', expenseRoutes);
+app.use('/api/income', incomeRoutes);
+app.use('/api/goals', goalRoutes);
+app.use('/api/imports/csv', csvRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/user', userSettingsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
@@ -44,19 +80,77 @@ app.use('/api/meta', metaRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/ai', aiRoutes);
 
+app.get('/health/live', (_req, res) => res.json({ status: 'alive' }));
+app.get('/health/ready', (_req, res) => {
+  const ready = mongoose.connection.readyState === 1;
+  res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'not_ready', dependencies: { mongodb: ready ? 'ready' : 'unavailable' } });
+});
+
+app.use('/api', (_req, res) => res.status(404).json({ message: 'API endpoint not found.' }));
+
 
 
 if(process.env.NODE_ENV === "production"){
-    app.use(express.static(path.join(__dirname, "../frontend/dist")));
+    app.use(express.static(path.join(projectRoot, "frontend/dist")));
 
     app.get("*", (req, res) => {
-    res.sendFile(path.join(__dirname, "../frontend/dist", "index.html"));
+    res.sendFile(path.join(projectRoot, "frontend/dist", "index.html"));
     });
 }
 
+app.use(errorHandler);
+
+
+let httpServer;
+let workerController;
+let workerTasks = [];
+let shutdownPromise;
+let shuttingDown = false;
+
+async function shutdown(signal) {
+  if (shutdownPromise) return shutdownPromise;
+  shuttingDown = true;
+  shutdownPromise = (async () => {
+    console.log(JSON.stringify({ level: 'info', event: 'shutdown_started', signal }));
+    const deadline = setTimeout(() => {
+      console.error(JSON.stringify({ level: 'error', event: 'shutdown_deadline_exceeded', timeoutMs: 30_000 }));
+      process.exit(1);
+    }, 30_000);
+
+    try {
+      if (httpServer?.listening) await new Promise((resolve, reject) => httpServer.close((error) => error ? reject(error) : resolve()));
+      workerController?.abort();
+      await Promise.allSettled(workerTasks);
+      await mongoose.disconnect();
+      clearTimeout(deadline);
+      console.log(JSON.stringify({ level: 'info', event: 'shutdown_complete' }));
+    } catch (error) {
+      clearTimeout(deadline);
+      console.error(JSON.stringify({ level: 'error', event: 'shutdown_failed', errorType: error.name }));
+      process.exitCode = 1;
+    }
+  })();
+  return shutdownPromise;
+}
+
+process.once('SIGTERM', () => { shutdown('SIGTERM'); });
+process.once('SIGINT', () => { shutdown('SIGINT'); });
 
 connectDB().then(() => {
-    app.listen(PORT, () => {
+    if (shuttingDown) return mongoose.disconnect();
+    httpServer = app.listen(PORT, () => {
         console.log(`Server started on PORT: ${PORT}`);
     });
-})
+    workerController = new AbortController();
+    workerTasks = [
+      startReceiptWorker({ signal: workerController.signal }).catch((error) => {
+        console.error(JSON.stringify({ level: 'error', event: 'receipt_worker_stopped', errorType: error.name }));
+      }),
+      startCsvImportWorker({ signal: workerController.signal }).catch((error) => {
+        console.error(JSON.stringify({ level: 'error', event: 'csv_import_worker_stopped', errorType: error.name }));
+      }),
+    ];
+}).catch((error) => {
+    logSafeError('api_startup_failed', error);
+    process.exitCode = 1;
+});

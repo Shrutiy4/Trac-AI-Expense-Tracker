@@ -1,3 +1,4 @@
+import { setAccessToken } from '../lib/authToken';
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Brain } from 'lucide-react';
@@ -35,7 +36,7 @@ const Login = () => {
       });
 
       const data = response.data;
-      localStorage.setItem('token', data.token);
+      setAccessToken(data.token);
       localStorage.setItem('user', JSON.stringify(data.user));
 
       navigate('/');
@@ -65,7 +66,7 @@ const Login = () => {
             <Brain className="w-8 h-8" /> AI Expense Tracker
           </h1>
           <p className="text-base-content text-xs md:text-sm leading-relaxed max-w-md">
-            Track, categorize, and analyze your expenses with the power of AI. Just upload your bills and let our smart assistant help you stay financially fit.
+            Track and categorize expenses, review receipt details, and explore your cash flow. Optional AI explanations help interpret supported summaries and goals; financial calculations remain backend-verified.
           </p>
         </div>
 
@@ -78,32 +79,41 @@ const Login = () => {
 
           <form className="space-y-4" onSubmit={handleSubmit}>
             {error && (
-              <div className="alert alert-warning text-sm py-1 md:py-3">{error}</div>
+              <div className="alert alert-warning text-sm py-1 md:py-3" role="alert">{error}</div>
             )}
 
+            <label className="sr-only" htmlFor="login-identifier">Email or username</label>
             <input
               type="text"
+              id="login-identifier"
               name="identifier"
               value={form.identifier}
               onChange={handleChange}
               placeholder="Email or Username"
+              autoComplete="username"
+              required
               className="input input-bordered w-full h-9 md:h-11"
             />
+            <label className="sr-only" htmlFor="login-password">Password</label>
             <input
               type="password"
+              id="login-password"
               name="password"
               value={form.password}
               onChange={handleChange}
               placeholder="Password"
+              autoComplete="current-password"
+              required
               className="input input-bordered w-full h-9 md:h-11"
             />
             <button
               className="btn btn-primary w-full"
               type="submit"
               disabled={loading}
+              aria-busy={loading}
             >
               {loading ? (
-                <span className="loading loading-spinner loading-sm"></span>
+                <><span className="loading loading-spinner loading-sm" aria-hidden="true"></span><span className="sr-only">Logging in…</span></>
               ) : (
                 'Login'
               )}

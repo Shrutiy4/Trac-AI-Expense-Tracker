@@ -1,3 +1,4 @@
+import { getAccessToken, clearAccessToken } from '../lib/authToken';
 import React, { useEffect, useState } from 'react';
 import {
   LogOut,
@@ -28,7 +29,7 @@ const Settings = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
+    const token = getAccessToken();
     if (!token) return navigate('/login');
 
     const fetchUserInfo = async () => {
@@ -48,45 +49,34 @@ const Settings = () => {
     };
 
     fetchUserInfo();
-  }, []);
+  }, [navigate]);
 
   useEffect(() => {
     const newTheme = isDark ? 'halloween' : 'autumn';
     document.documentElement.setAttribute('data-theme', newTheme);
     localStorage.setItem("theme", newTheme);
-
-    const token = localStorage.getItem("token");
-    // api.put('/user/settings/theme', { theme: newTheme }, {
-    //   headers: {
-    //     Authorization: `Bearer ${token}`,
-    //   },
-    // }).catch((err) => {
-    //   toast.error('Theme update failed');
-    // });
+    if (getAccessToken()) api.put('/user/settings/theme', { theme: newTheme }).catch(() => toast.error('Theme preference could not be saved.'));
   }, [isDark]);
 
-  const handleCurrencyChange = (e) => {
+  const handleCurrencyChange = async (e) => {
     const newCurrency = e.target.value;
-    setCurrency(newCurrency);
-    localStorage.setItem("currency", newCurrency); // ✅ Save in localStorage
-
-    const token = localStorage.getItem("token");
-    api.put('/user/settings/currency', { currency: newCurrency }, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    }).catch((err) => {
-      toast.error('Currency update failed');
-    });
+    const token = getAccessToken();
+    try {
+      const { data } = await api.put('/user/settings/currency', { currency: newCurrency }, { headers: { Authorization: `Bearer ${token}` } });
+      setCurrency(data.currency);
+      localStorage.setItem('currency', data.currency);
+      toast.success('Preferred currency updated. Existing records and budgets keep their saved currencies.');
+    } catch (err) { toast.error(err.response?.data?.message || 'Currency update failed'); }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('token');
+  const handleLogout = async () => {
+    try { await api.post('/auth/logout'); } catch { /* clear the local access token even if the session service is offline */ }
+    clearAccessToken();
     navigate('/login');
   };
 
   const verifyOldPassword = async () => {
-    const token = localStorage.getItem("token");
+    const token = getAccessToken();
     try {
       await api.post('/user/verify-password', { oldPassword }, {
         headers: { Authorization: `Bearer ${token}` },
@@ -99,7 +89,7 @@ const Settings = () => {
   };
 
   const updateNewPassword = async () => {
-    const token = localStorage.getItem("token");
+    const token = getAccessToken();
     try {
       await api.put('/user/change-password', {
         oldPassword,
@@ -133,7 +123,7 @@ const Settings = () => {
     },
     {
       title: 'Preferred Currency',
-      description: 'Set your default currency',
+      description: 'Used for new records; existing amounts are not converted',
       icon: <GearIcon className="text-success" size={20} />,
       action: (
         <select
@@ -231,7 +221,7 @@ const Settings = () => {
   };
 
   const handleSaveEdit = async (field) => {
-    const token = localStorage.getItem('token');
+    const token = getAccessToken();
     try {
       const res = await api.put('/user/profile', {
         [field]: tempValue
@@ -397,6 +387,8 @@ const Settings = () => {
                   type="password"
                   className="input input-bordered w-full"
                   value={newPassword}
+                  minLength={12}
+                  maxLength={72}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="New password"
                 />
@@ -437,12 +429,13 @@ const Settings = () => {
                 className="btn btn-error btn-sm"
                 onClick={async () => {
                   try {
-                    const token = localStorage.getItem("token");
+                    const token = getAccessToken();
                     await api.delete('/user/delete', {
                       headers: { Authorization: `Bearer ${token}` },
                     });
+                    await api.post('/auth/logout').catch(() => {});
                     toast.success("Account deleted");
-                    localStorage.removeItem("token");
+                    clearAccessToken();
                     navigate("/login");
                   } catch (err) {
                     toast.error(err?.response?.data?.message || "Account deletion failed");

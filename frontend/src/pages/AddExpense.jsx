@@ -1,11 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import { getAccessToken } from '../lib/authToken';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, FileText, Info } from 'lucide-react';
 import api from '../lib/axios';
 import toast from 'react-hot-toast';
+import { formatLocalDateInput } from '../utils/localDate';
 
 const AddExpense = () => {
-  const today = new Date().toISOString().split('T')[0];
+  const today = formatLocalDateInput();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
@@ -22,12 +24,10 @@ const AddExpense = () => {
 
   const [groups, setGroups] = useState(['Ungrouped']);
   const [categories, setCategories] = useState(['Custom']);
-  const [billImage, setBillImage] = useState(null);
-  const [previewURL, setPreviewURL] = useState('');
   const [ocrText, setOcrText] = useState('');
   const [loading, setLoading] = useState(false);
-  const [currency, setCurrency] = useState(localStorage.getItem('currency') || 'INR');
-  const [fromOCR, setFromOCR] = useState(false);
+  const [currency] = useState(localStorage.getItem('currency') || 'INR');
+  const createKey = useRef(null);
 
 
   // 🔁 Pre-fill from localStorage OCR data
@@ -54,7 +54,6 @@ const AddExpense = () => {
         `Detected: ${parsed.title || ''} - AMT:${parsed.amount || ''} at ${parsed.merchant || ''} on ${parsed.date || ''} under ${parsed.category || ''}`
       );
 
-      setFromOCR(true);
       localStorage.removeItem('ocrData');
       toast.success('Auto-filled Fields!');
     }
@@ -65,7 +64,7 @@ const AddExpense = () => {
   useEffect(() => {
     const fetchCategories = async () => {
       try {
-        const token = localStorage.getItem('token');
+        const token = getAccessToken();
         if (!token) return;
 
         const res = await api.get('/meta/categories', {
@@ -87,7 +86,7 @@ const AddExpense = () => {
   useEffect(() => {
     const fetchGroups = async () => {
       try {
-        const token = localStorage.getItem('token');
+        const token = getAccessToken();
         if (!token) return;
 
         const res = await api.get('/meta/groups', {
@@ -109,7 +108,7 @@ const AddExpense = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const token = localStorage.getItem('token');
+    const token = getAccessToken();
     const finalCategory = form.category === 'Custom' ? form.customCategory : form.category;
     let finalGroup = form.group === 'Custom' ? form.customGroup : form.group;
     if (finalGroup === 'Ungrouped') finalGroup = null;
@@ -119,7 +118,7 @@ const AddExpense = () => {
         await api.post('/meta/categories', { name: form.customCategory }, {
           headers: { Authorization: `Bearer ${token}` }
         });
-      } catch (err) {
+      } catch {
         console.warn('Category already exists or failed to add');
       }
     }
@@ -129,7 +128,7 @@ const AddExpense = () => {
         await api.post('/meta/groups', { name: form.customGroup }, {
           headers: { Authorization: `Bearer ${token}` }
         });
-      } catch (err) {
+      } catch {
         console.warn('Group already exists or failed to add');
       }
     }
@@ -139,18 +138,20 @@ const AddExpense = () => {
       ...form,
       category: finalCategory,
       group: finalGroup,
-      inputMode: fromOCR ? 'Image Upload' : 'Manual Entry',
       amount: Number(form.amount),
     };
 
     setLoading(true);
     try {
-      await api.post('/expenses', expenseData);
-      toast.success('Expense added successfully!');
+      const signature = JSON.stringify(expenseData);
+      if (!createKey.current || createKey.current.signature !== signature) createKey.current = { signature, key: crypto.randomUUID() };
+      const { data } = await api.post('/expenses', expenseData, { headers: { 'Idempotency-Key': createKey.current.key } });
+      createKey.current = null;
+      toast.success(data.expense?.needsReview ? 'Expense added and flagged for possible duplicate review.' : 'Expense added successfully!');
       navigate('/expenses');
     } catch (error) {
       console.error(error);
-      toast.error('Failed to add expense');
+      toast.error(error.response?.data?.message || 'Failed to add expense');
     } finally {
       setLoading(false);
     }
@@ -215,11 +216,6 @@ const AddExpense = () => {
           <button className="btn btn-outline btn-primary w-full" onClick={() => navigate('/upload-bill')} type="button">
             Upload Bill
           </button>
-          {previewURL && (
-            <div className="rounded border p-2 bg-base-100">
-              <img src={previewURL} alt="Bill Preview" className="w-full max-h-48 object-contain rounded" />
-            </div>
-          )}
           {ocrText && (
             <div className="text-sm bg-base-100 p-3 rounded flex gap-2 items-start text-base-content/80">
               <FileText size={18} className="mt-1 text-info" />
