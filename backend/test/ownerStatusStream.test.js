@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { createOwnerStatusStream } from '../src/services/ownerStatusStream.js';
+import { closeOwnerStatusStreams, createOwnerStatusStream } from '../src/services/ownerStatusStream.js';
 
 function responseHarness() {
   const response = new EventEmitter();
@@ -62,6 +62,23 @@ test('owner status stream sends state changes and closes on a terminal state', a
   assert.match(res.headers['Content-Type'], /text\/event-stream/);
   assert.match(res.output, /"status":"PROCESSING"/);
   assert.match(res.output, /"status":"COMPLETED"/);
+  assert.equal(res.ended, true);
+  assert.equal(cleared, true);
+});
+
+test('server shutdown closes active status streams and clears their polling timers', async () => {
+  let cleared = false;
+  const handler = createOwnerStatusStream({
+    isValidId: () => true,
+    terminalStatuses: ['COMPLETED'],
+    setIntervalFn: () => 123,
+    clearIntervalFn: (timer) => { cleared = timer === 123; },
+    loadStatus: async (id, userId) => ({ id, userId, status: 'PROCESSING' }),
+  });
+  const res = responseHarness();
+  await handler({ params: { id: 'job-id' }, user: { id: 'owner-id' } }, res, (error) => { throw error; });
+  assert.equal(res.ended, undefined);
+  closeOwnerStatusStreams();
   assert.equal(res.ended, true);
   assert.equal(cleared, true);
 });

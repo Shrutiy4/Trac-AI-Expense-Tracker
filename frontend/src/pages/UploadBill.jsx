@@ -17,6 +17,8 @@ export default function UploadBill() {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState('');
   const [receipt, setReceipt] = useState(null);
+  const receiptId = receipt?.id;
+  const receiptStatus = receipt?.status;
   const [history, setHistory] = useState({ items: [], hasMore: false, nextCursor: null });
   const [historyPage, setHistoryPage] = useState(1);
   const [historyCursors, setHistoryCursors] = useState({ 1: null });
@@ -74,10 +76,10 @@ export default function UploadBill() {
   }, [history.items, loadHistory, statusStreamConnected]);
   useEffect(() => { if (!file) { setPreview(''); return undefined; } const url = URL.createObjectURL(file); setPreview(url); return () => URL.revokeObjectURL(url); }, [file]);
   useEffect(() => {
-    if (!receipt || !['UPLOADED', 'PROCESSING'].includes(receipt.status)) return undefined;
+    if (!receiptId || !['UPLOADED', 'PROCESSING'].includes(receiptStatus)) return undefined;
     const controller = new AbortController();
     followStatusStream({
-      url: `${api.defaults.baseURL}/ocr/${receipt.id}/events`,
+      url: `${api.defaults.baseURL}/ocr/${receiptId}/events`,
       token: getAccessToken(),
       signal: controller.signal,
       onConnection: setStatusStreamConnected,
@@ -88,12 +90,12 @@ export default function UploadBill() {
       },
     }).catch(() => setStatusStreamConnected(false));
     return () => controller.abort();
-  }, [receipt?.id, receipt?.status]);
+  }, [receiptId, receiptStatus]);
   useEffect(() => {
-    if (!receipt || !['UPLOADED', 'PROCESSING'].includes(receipt.status) || statusStreamConnected) return undefined;
+    if (!receiptId || !['UPLOADED', 'PROCESSING'].includes(receiptStatus) || statusStreamConnected) return undefined;
     const timer = window.setTimeout(async () => {
       try {
-        const { data } = await api.get(`/ocr/${receipt.id}`);
+        const { data } = await api.get(`/ocr/${receiptId}`);
         setReceipt(data.receipt);
         setError(data.receipt.lastError || '');
       } catch (err) {
@@ -101,7 +103,7 @@ export default function UploadBill() {
       }
     }, 1800);
     return () => window.clearTimeout(timer);
-  }, [receipt?.id, receipt?.status, statusStreamConnected]);
+  }, [receiptId, receiptStatus, statusStreamConnected]);
 
   const chooseFile = (event) => {
     const nextFile = event.target.files?.[0];

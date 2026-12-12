@@ -1,4 +1,10 @@
 /** Authenticated SSE stream for one owner's persisted background-job status. */
+const activeStreams = new Set();
+
+export function closeOwnerStatusStreams() {
+  for (const close of [...activeStreams]) close();
+}
+
 export function createOwnerStatusStream({ loadStatus, terminalStatuses, isValidId, pollMs = 1500, setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
   const terminal = new Set(terminalStatuses);
   return async function streamOwnerStatus(req, res, next) {
@@ -31,9 +37,11 @@ export function createOwnerStatusStream({ loadStatus, terminalStatuses, isValidI
     const close = () => {
       if (closed) return;
       closed = true;
+      activeStreams.delete(close);
       if (timer !== null) clearIntervalFn(timer);
       res.end();
     };
+    activeStreams.add(close);
     res.on('close', close);
     writeSnapshot(snapshot);
     if (closed) return;

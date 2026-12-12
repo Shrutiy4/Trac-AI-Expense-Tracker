@@ -25,6 +25,7 @@ import { getAllowedOrigins, isAllowedOrigin } from './config/allowedOrigins.js';
 import { logSafeError } from './utils/safeLogger.js';
 import { createMongoCommandMetrics } from './utils/mongoCommandMetrics.js';
 import { openApiSpec } from './docs/openapi.js';
+import { closeOwnerStatusStreams } from './services/ownerStatusStream.js';
 
 dotenv.config();
 
@@ -129,9 +130,15 @@ async function shutdown(signal) {
     }, 30_000);
 
     try {
-      if (httpServer?.listening) await new Promise((resolve, reject) => httpServer.close((error) => error ? reject(error) : resolve()));
+      // Close long-lived SSE responses before waiting for the HTTP server to
+      // drain, otherwise an open import/receipt stream can block shutdown.
+      closeOwnerStatusStreams();
+      const httpClose = httpServer?.listening
+        ? new Promise((resolve, reject) => httpServer.close((error) => error ? reject(error) : resolve()))
+        : Promise.resolve();
       workerController?.abort();
       await Promise.allSettled(workerTasks);
+      await httpClose;
       mongoCommandMetrics?.stop();
       await mongoose.disconnect();
       clearTimeout(deadline);

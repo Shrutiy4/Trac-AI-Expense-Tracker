@@ -63,3 +63,7 @@ Copy `.env.production.example` to `.env.production` and replace every placeholde
 - The Compose Mongo deployment is a single node, not a high-availability replica set. Production database availability, replica-set configuration, backup retention, restore drills, TLS policy, and secrets management must be selected for the hosting environment.
 - The image uses major-version base-image tags. Pin reviewed image digests for a controlled release and rebuild on a security patch schedule.
 - CI verifies unit/integration tests, frontend lint, the frontend build, and a production Docker image build; it does not publish or deploy this image. Automated CD remains future work.
+
+## Release gate from the 2026-12-12 validation pass
+
+The frontend lockfile was updated with compatible security fixes and its audit reported no vulnerabilities. The backend lockfile was also updated without major-version changes, but its audit still reports two critical MongoDB Node.js driver findings through Mongoose 7. npm's suggested fix requires a breaking Mongoose 9 upgrade. Do not release the current backend until that upgrade has been reviewed and validated by the Mongo-backed integration suite against a disposable local database. The existing CI `npm audit --audit-level=high` step will fail until this is resolved. Refresh this assessment after any dependency-lockfile change.
