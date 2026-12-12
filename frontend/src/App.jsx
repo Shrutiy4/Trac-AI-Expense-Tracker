@@ -1,5 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { Routes, Route } from 'react-router-dom';
+import AppErrorBoundary from './components/AppErrorBoundary';
 import Navbar from './components/Navbar';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -17,6 +18,9 @@ const Goals = lazy(() => import('./pages/Goals'));
 const ImportCsv = lazy(() => import('./pages/ImportCsv'));
 const Categories = lazy(() => import('./pages/Categories'));
 const Analytics = lazy(() => import('./pages/Analytics'));
+const Landing = lazy(() => import('./pages/Landing'));
+const Transactions = lazy(() => import('./pages/Transactions'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 function PageLoading() {
   return (
@@ -28,15 +32,19 @@ function PageLoading() {
 
 const App = () => {
   return (
+    <AppErrorBoundary>
     <Suspense fallback={<PageLoading />}>
     <Routes>
+      <Route path="/" element={<Landing />} />
       {/* Auth Routes - no Navbar */}
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
+      <Route path="/register" element={<Signup />} />
 
       {/* Protected Routes with Navbar */}
-      <Route path="/" element={<Navbar />}>
-        <Route index element={<Dashboard />} />
+      <Route element={<Navbar />}>
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/transactions" element={<Transactions />} />
         <Route path="expenses" element={<Expenses />} />
         <Route path="income" element={<Income />} />
         <Route path="goals" element={<Goals />} />
@@ -50,8 +58,10 @@ const App = () => {
         <Route path="settings" element={<Settings />} />
         <Route path="upload-bill" element={<UploadBill />} />
       </Route>
+      <Route path="*" element={<NotFound />} />
     </Routes>
     </Suspense>
+    </AppErrorBoundary>
   );
 };
 

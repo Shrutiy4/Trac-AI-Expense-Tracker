@@ -21,20 +21,20 @@ test('dashboard summary aggregates owner and currency facts for the React dashbo
   try {
     await mongoose.connect(mongoUri, { dbName: 'trac_integration_test', serverSelectionTimeoutMS: 5000 });
     const unique = randomUUID().replaceAll('-', '');
-    owner = await User.create({ username: `dash_${unique.slice(0, 20)}`, email: `dash_${unique}@example.test`, password: 'test-only-hash', currency: 'INR' });
+    owner = await User.create({ username: `dash_${unique.slice(0, 20)}`, email: `dash_${unique}@example.test`, password: 'test-only-hash', currency: 'INR', weeklyBudget: 180, monthlyBudget: 100 });
     otherUser = await User.create({ username: `other_${unique.slice(0, 20)}`, email: `other_${unique}@example.test`, password: 'test-only-hash', currency: 'INR' });
     const now = new Date();
     const previousMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 5, 12));
     await Expense.create([
       { user: owner._id, title: 'Cafe lunch', amount: 100, currency: 'INR', date: now, category: 'Food', merchant: 'Cafe Mill', normalizedMerchant: 'cafe mill', dedupFingerprint: `dash-${unique}-1` },
-      { user: owner._id, title: 'Cafe tea', amount: 50, currency: 'INR', date: now, category: 'Food', merchant: 'Cafe Mill', normalizedMerchant: 'cafe mill', dedupFingerprint: `dash-${unique}-2` },
+      { user: owner._id, title: 'Cafe tea', amount: 50, currency: 'INR', date: now, category: 'Food', merchant: 'Cafe Mill', normalizedMerchant: 'cafe mill', needsReview: true, dedupFingerprint: `dash-${unique}-2` },
       { user: owner._id, title: 'Older rent', amount: 900, currency: 'INR', date: previousMonth, category: 'Rent', merchant: 'Home', normalizedMerchant: 'home', dedupFingerprint: `dash-${unique}-3` },
       { user: owner._id, title: 'Foreign currency', amount: 500, currency: 'USD', date: now, category: 'Other', merchant: 'Foreign', normalizedMerchant: 'foreign', dedupFingerprint: `dash-${unique}-4` },
-      { user: otherUser._id, title: 'Another account', amount: 7777, currency: 'INR', date: now, category: 'Shopping', merchant: 'Other account shop', normalizedMerchant: 'other account shop', dedupFingerprint: `dash-${unique}-5` },
+      { user: otherUser._id, title: 'Another account', amount: 7777, currency: 'INR', date: now, category: 'Shopping', merchant: 'Other account shop', normalizedMerchant: 'other account shop', needsReview: true, dedupFingerprint: `dash-${unique}-5` },
     ]);
     await Income.create([
-      { user: owner._id, title: 'Salary', amount: 1000, source: 'Salary', currency: 'INR', date: now },
-      { user: otherUser._id, title: 'Other salary', amount: 9000, source: 'Salary', currency: 'INR', date: now },
+      { user: owner._id, title: 'Salary', amount: 1000, source: 'Salary', currency: 'INR', date: now, needsReview: true },
+      { user: otherUser._id, title: 'Other salary', amount: 9000, source: 'Salary', currency: 'INR', date: now, needsReview: true },
     ]);
     await Goal.create({ user: owner._id, title: 'Emergency fund', targetAmount: 1000, savedAmount: 200, deadline: new Date(now.getTime() + 60 * 86_400_000), currency: 'INR' });
 
@@ -58,6 +58,9 @@ test('dashboard summary aggregates owner and currency facts for the React dashbo
     assert.equal(summary.thisMonthIncome, 1000);
     assert.equal(summary.netSavings, 850);
     assert.equal(summary.savingsRate, 85);
+    assert.equal(summary.budgetStatus.weekly, 'warning');
+    assert.equal(summary.budgetStatus.monthly, 'over');
+    assert.equal(summary.needsReviewCount, 2, 'review count includes only the authenticated owner expense and income rows');
     assert.deepEqual(summary.topMerchants, [{ key: 'cafe mill', merchant: 'Cafe Mill', total: 150, transactions: 2 }]);
     assert.equal(summary.goalProgress.length, 1);
     assert.equal(summary.goalProgress[0].title, 'Emergency fund');
@@ -67,7 +70,7 @@ test('dashboard summary aggregates owner and currency facts for the React dashbo
     const categoryResponse = await request('/category-breakdown');
     assert.equal(categoryResponse.status, 200);
     const categories = await categoryResponse.json();
-    assert.deepEqual(categories, [{ name: 'Food', value: 150 }]);
+    assert.deepEqual(categories, { total: 150, categories: [{ name: 'Food', value: 150, sharePercent: 100 }] });
   } finally {
     if (server?.listening) await new Promise((resolve) => server.close(resolve));
     const userIds = [owner?._id, otherUser?._id].filter(Boolean);

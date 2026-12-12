@@ -23,6 +23,8 @@ import { startReceiptWorker } from './workers/receiptWorker.js';
 import { startCsvImportWorker } from './workers/csvImportWorker.js';
 import { getAllowedOrigins, isAllowedOrigin } from './config/allowedOrigins.js';
 import { logSafeError } from './utils/safeLogger.js';
+import { createMongoCommandMetrics } from './utils/mongoCommandMetrics.js';
+import { openApiSpec } from './docs/openapi.js';
 
 dotenv.config();
 
@@ -79,11 +81,18 @@ app.use('/api/meta', metaRoutes);
 
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/ai', aiRoutes);
+app.get('/api/docs', (_req, res) => res.json(openApiSpec));
+app.get('/api/docs/openapi.json', (_req, res) => res.json(openApiSpec));
 
 app.get('/health/live', (_req, res) => res.json({ status: 'alive' }));
 app.get('/health/ready', (_req, res) => {
-  const ready = mongoose.connection.readyState === 1;
-  res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'not_ready', dependencies: { mongodb: ready ? 'ready' : 'unavailable' } });
+  const mongodb = mongoose.connection.readyState === 1 ? 'ready' : 'unavailable';
+  const workers = { receipt: workerStatus.receipt, csvImport: workerStatus.csvImport };
+  const ready = !shuttingDown && mongodb === 'ready' && Object.values(workers).every((status) => status === 'running');
+  res.status(ready ? 200 : 503).json({
+    status: ready ? 'ready' : 'not_ready',
+    dependencies: { mongodb, workers },
+  });
 });
 
 app.use('/api', (_req, res) => res.status(404).json({ message: 'API endpoint not found.' }));
@@ -104,6 +113,8 @@ app.use(errorHandler);
 let httpServer;
 let workerController;
 let workerTasks = [];
+const workerStatus = { receipt: 'starting', csvImport: 'starting' };
+let mongoCommandMetrics;
 let shutdownPromise;
 let shuttingDown = false;
 
@@ -121,6 +132,7 @@ async function shutdown(signal) {
       if (httpServer?.listening) await new Promise((resolve, reject) => httpServer.close((error) => error ? reject(error) : resolve()));
       workerController?.abort();
       await Promise.allSettled(workerTasks);
+      mongoCommandMetrics?.stop();
       await mongoose.disconnect();
       clearTimeout(deadline);
       console.log(JSON.stringify({ level: 'info', event: 'shutdown_complete' }));
@@ -138,17 +150,24 @@ process.once('SIGINT', () => { shutdown('SIGINT'); });
 
 connectDB().then(() => {
     if (shuttingDown) return mongoose.disconnect();
+    mongoCommandMetrics = createMongoCommandMetrics(mongoose.connection.getClient());
     httpServer = app.listen(PORT, () => {
         console.log(`Server started on PORT: ${PORT}`);
     });
     workerController = new AbortController();
+    const runWorker = (name, start) => {
+      workerStatus[name] = 'running';
+      return Promise.resolve().then(() => start({ signal: workerController.signal })).then(() => {
+        workerStatus[name] = 'stopped';
+        if (!workerController.signal.aborted) console.error(JSON.stringify({ level: 'error', event: `${name}_worker_stopped` }));
+      }).catch((error) => {
+        workerStatus[name] = workerController.signal.aborted ? 'stopped' : 'failed';
+        if (!workerController.signal.aborted) logSafeError(`${name}_worker_stopped`, error);
+      });
+    };
     workerTasks = [
-      startReceiptWorker({ signal: workerController.signal }).catch((error) => {
-        console.error(JSON.stringify({ level: 'error', event: 'receipt_worker_stopped', errorType: error.name }));
-      }),
-      startCsvImportWorker({ signal: workerController.signal }).catch((error) => {
-        console.error(JSON.stringify({ level: 'error', event: 'csv_import_worker_stopped', errorType: error.name }));
-      }),
+      runWorker('receipt', startReceiptWorker),
+      runWorker('csvImport', startCsvImportWorker),
     ];
 }).catch((error) => {
     logSafeError('api_startup_failed', error);

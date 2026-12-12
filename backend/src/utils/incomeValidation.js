@@ -1,4 +1,5 @@
 import { SUPPORTED_CURRENCIES } from './currencies.js';
+import { parseCalendarDateBound } from './utcDateRanges.js';
 
 export const INCOME_SOURCES = ['Salary', 'Freelance', 'Scholarship', 'Interest', 'Cash', 'Other'];
 
@@ -25,7 +26,7 @@ export function parseIncomeCursor(encoded, isValidObjectId) {
   }
 }
 
-export function validateIncomePayload(body, { partial = false } = {}) {
+export function validateIncomePayload(body, { partial = false, timeZone = 'UTC' } = {}) {
   const fields = {};
   if (!partial || body.title !== undefined) {
     if (typeof body.title !== 'string' || !body.title.trim() || body.title.trim().length > 120) return { error: 'Title is required and must be 120 characters or fewer.' };
@@ -42,8 +43,8 @@ export function validateIncomePayload(body, { partial = false } = {}) {
     fields.source = source;
   }
   if (!partial || body.date !== undefined) {
-    const date = body.date === undefined ? new Date() : validDate(body.date);
-    if (!date) return { error: 'Enter a valid income date.' };
+    const date = body.date === undefined ? new Date() : typeof body.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? parseCalendarDateBound(body.date, 'start', timeZone) : validDate(body.date);
+    if (!date || Number.isNaN(date.getTime())) return { error: 'Enter a valid income date.' };
     fields.date = date;
   }
   if (body.category !== undefined) {

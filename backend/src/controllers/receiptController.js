@@ -16,6 +16,16 @@ import { hasLikelyTransactionMatch } from '../services/duplicateDetection.js';
 import { logSafeError } from '../utils/safeLogger.js';
 import { hasSupportedImageSignature } from '../utils/imageSignature.js';
 import { releaseIngestionLease, renewIngestionLease } from '../middleware/ingestionLease.js';
+import { createOwnerStatusStream } from '../services/ownerStatusStream.js';
+
+export const streamReceiptStatus = createOwnerStatusStream({
+  isValidId: mongoose.isValidObjectId,
+  terminalStatuses: ['PROCESSED', 'FAILED', 'DELETE_FAILED'],
+  loadStatus: async (id, userId) => {
+    const receipt = await Receipt.findOne({ _id: id, user: userId }).lean();
+    return receipt && publicReceipt(receipt);
+  },
+});
 
 const controllerDirectory = path.dirname(fileURLToPath(import.meta.url));
 const receiptDirectory = path.resolve(process.env.RECEIPT_STORAGE_PATH || path.join(controllerDirectory, '../../uploads/receipts'));
@@ -32,6 +42,7 @@ const upload = multer({
 const publicReceipt = (receipt) => ({
   id: String(receipt._id), status: receipt.status, attempts: receipt.attempts,
   lastError: receipt.lastError || '', extracted: receipt.extracted || null,
+  deletionError: receipt.deletionError || '',
   confirmedExpense: receipt.confirmedExpense || null, createdAt: receipt.createdAt,
 });
 const publicExpense = (expense) => {
@@ -108,8 +119,8 @@ export async function deleteReceipt(req, res) {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Receipt not found.' });
   try {
     const receipt = await Receipt.findOneAndUpdate(
-      { _id: req.params.id, user: req.user.id, status: { $in: ['UPLOADED', 'PROCESSED', 'FAILED', 'DELETING'] }, confirmationLock: null },
-      { $set: { status: 'DELETING' } },
+      { _id: req.params.id, user: req.user.id, status: { $in: ['UPLOADED', 'PROCESSED', 'FAILED', 'DELETING', 'DELETE_FAILED'] }, confirmationLock: null },
+      { $set: { status: 'DELETING', deletionError: '' } },
       { new: true },
     ).select('+filePath');
     if (!receipt) {
@@ -122,6 +133,14 @@ export async function deleteReceipt(req, res) {
     catch (error) {
       if (error.code !== 'ENOENT') {
         console.error(JSON.stringify({ level: 'error', event: 'receipt_file_delete_failed', requestId: req.requestId, receiptId: String(receipt._id), errorType: error.name }));
+        try {
+          await Receipt.updateOne(
+            { _id: receipt._id, user: req.user.id, status: 'DELETING' },
+            { $set: { status: 'DELETE_FAILED', deletionError: 'Receipt file could not be removed. Retry deletion later.' } },
+          );
+        } catch (stateError) {
+          logSafeError('receipt_delete_failure_state_update_failed', stateError, req.requestId);
+        }
         return res.status(503).json({ message: 'Receipt file could not be removed. Retry deletion later.' });
       }
     }
@@ -190,7 +209,7 @@ export async function confirmReceipt(req, res) {
   if (receipt.status !== 'PROCESSED') return res.status(409).json({ message: 'Wait until receipt processing is complete before confirming.' });
   const extractedFields = receipt.extracted?.toObject ? receipt.extracted.toObject() : receipt.extracted || {};
   const body = { ...extractedFields, ...req.body };
-  const { fields, error } = validateExpensePayload(body);
+  const { fields, error } = validateExpensePayload(body, { timeZone: req.timeZone });
   if (error) return res.status(400).json({ message: error });
   let fingerprint;
   let reservation;

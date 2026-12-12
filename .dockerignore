@@ -1,10 +1,24 @@
-.git
-.github
-.codex
-.agents
+# Keep local credentials and environment examples out of the build context.
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Build and runtime data is produced inside the Docker build or mounted at runtime.
 **/node_modules
 **/dist
 **/uploads
-**/.env*
+**/coverage
+frontend/.vite
+
+# Local repository, editor, test, and task artifacts are not needed by the image.
+.git
+**/.git
+.github
+.codex
+.agents
+backend/test
+docs
 *.zip
-npm-debug.log*
+**/*.log
+**/.DS_Store

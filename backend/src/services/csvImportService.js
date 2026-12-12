@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { CsvImportInputError } from '../utils/csvImportErrors.js';
 import Expense from '../models/Expense.js';
 import Income from '../models/Income.js';
-import { parseCsvRows } from './csvParser.js';
+import { MAX_CSV_DATA_ROWS, parseCsvRows } from './csvParser.js';
 import { parseCsvAmount, parseCsvDate } from './csvNormalization.js';
 import { normalizeMerchant } from './merchantNormalizer.js';
 import { categoryKey, listCategoryNames } from './categoryService.js';
@@ -11,8 +11,8 @@ import { classifyTransactionCategory } from './categoryClassifier.js';
 import { findLikelyTransactions, isLikelyTransactionMatch } from './duplicateDetection.js';
 import { isRetryableCsvError } from './csvRetry.js';
 import { classifyCsvFingerprint } from '../utils/csvImportOutcome.js';
+import { parseCalendarDateBound, resolveTimeZone } from '../utils/utcDateRanges.js';
 
-const MAX_DATA_ROWS = 50_000;
 const BATCH_SIZE = 200;
 const INCOME_SOURCES = new Set(['Salary', 'Freelance', 'Scholarship', 'Interest', 'Cash', 'Other']);
 
@@ -31,6 +31,7 @@ function validateMapping(mapping, headerCount) {
     if (!Number.isInteger(mapping.debitIndex) && !Number.isInteger(mapping.creditIndex)) return 'Choose at least one debit or credit column.';
   } else if (!Number.isInteger(mapping.amountIndex) || mapping.amountIndex < 0 || mapping.amountIndex >= headerCount) return 'Choose an amount column, or map debit and credit columns.';
   if (!['DMY', 'MDY', 'YMD', 'AUTO'].includes(mapping.dateFormat || 'DMY')) return 'Choose a supported date format.';
+  if (!['AUTO', 'DECIMAL_DOT', 'DECIMAL_COMMA'].includes(mapping.amountFormat || 'AUTO')) return 'Choose a supported amount format.';
   if (!['DEBIT', 'CREDIT'].includes(mapping.positiveDirection || 'DEBIT')) return 'Choose how positive amounts should be treated.';
   for (const key of ['categoryIndex', 'referenceIndex', 'incomeSourceIndex']) {
     if (mapping[key] !== undefined && mapping[key] !== null && (!Number.isInteger(mapping[key]) || mapping[key] < 0 || mapping[key] >= headerCount)) return `Choose a valid ${key} column.`;
@@ -38,9 +39,10 @@ function validateMapping(mapping, headerCount) {
   return null;
 }
 
-function normalizeRow(row, mapping, userId, currency) {
-  const date = parseCsvDate(cell(row, mapping.dateIndex), mapping.dateFormat || 'DMY');
-  if (!date) return { error: 'Date is missing or not in the selected format.' };
+function normalizeRow(row, mapping, userId, currency, timeZone) {
+  const parsedDate = parseCsvDate(cell(row, mapping.dateIndex), mapping.dateFormat || 'DMY');
+  if (!parsedDate) return { error: 'Date is missing or not in the selected format.' };
+  const date = parseCalendarDateBound(parsedDate.toISOString().slice(0, 10), 'start', timeZone);
   const description = cell(row, mapping.descriptionIndex);
   if (!description) return { error: 'Description is missing.' };
   if (description.length > 500) return { error: 'Description exceeds 500 characters.' };
@@ -49,10 +51,10 @@ function normalizeRow(row, mapping, userId, currency) {
   if (Number.isInteger(mapping.debitIndex) || Number.isInteger(mapping.creditIndex)) {
     const debitText = Number.isInteger(mapping.debitIndex) ? cell(row, mapping.debitIndex) : '';
     const creditText = Number.isInteger(mapping.creditIndex) ? cell(row, mapping.creditIndex) : '';
-    const debit = debitText ? parseCsvAmount(debitText) : 0;
-    const credit = creditText ? parseCsvAmount(creditText) : 0;
-    if (debitText && debit === null) return { error: 'Debit amount is not a valid number.' };
-    if (creditText && credit === null) return { error: 'Credit amount is not a valid number.' };
+    const debit = debitText ? parseCsvAmount(debitText, mapping.amountFormat || 'AUTO') : 0;
+    const credit = creditText ? parseCsvAmount(creditText, mapping.amountFormat || 'AUTO') : 0;
+    if (debitText && debit === null) return { error: 'Debit amount is invalid or ambiguous for the selected number format.' };
+    if (creditText && credit === null) return { error: 'Credit amount is invalid or ambiguous for the selected number format.' };
     const debitValue = Math.abs(debit || 0);
     const creditValue = Math.abs(credit || 0);
     if (debitValue > 0 && creditValue > 0) return { error: 'Both debit and credit have amounts in the same row.' };
@@ -60,8 +62,8 @@ function normalizeRow(row, mapping, userId, currency) {
     direction = debitValue > 0 ? 'DEBIT' : 'CREDIT';
     amount = debitValue || creditValue;
   } else {
-    const signedAmount = parseCsvAmount(cell(row, mapping.amountIndex));
-    if (signedAmount === null || signedAmount === 0) return { error: 'Amount is missing, invalid, or zero.' };
+    const signedAmount = parseCsvAmount(cell(row, mapping.amountIndex), mapping.amountFormat || 'AUTO');
+    if (signedAmount === null || signedAmount === 0) return { error: 'Amount is missing, invalid, ambiguous, or zero under the selected number format.' };
     direction = signedAmount < 0 ? (mapping.positiveDirection || 'DEBIT') === 'DEBIT' ? 'CREDIT' : 'DEBIT' : (mapping.positiveDirection || 'DEBIT');
     amount = Math.abs(signedAmount);
   }
@@ -200,7 +202,7 @@ async function insertBatch(batch, user, currency, importId, counters) {
   }
 }
 
-export async function importCsv(filePath, userId, mapping, currency = 'INR', { importId, assertOwnership = async () => {}, onProgress = async () => {} } = {}) {
+export async function importCsv(filePath, userId, mapping, currency = 'INR', { importId, timeZone = 'UTC', assertOwnership = async () => {}, onProgress = async () => {} } = {}) {
   if (!mongoose.isValidObjectId(importId)) throw new Error('CSV import identity is invalid.');
   await assertOwnership();
   const categoryNames = await listCategoryNames(userId);
@@ -215,7 +217,7 @@ export async function importCsv(filePath, userId, mapping, currency = 'INR', { i
       continue;
     }
     preflightRows += 1;
-    if (preflightRows > MAX_DATA_ROWS) throw new CsvImportInputError(`CSV exceeds the ${MAX_DATA_ROWS.toLocaleString()} row limit.`);
+    if (preflightRows > MAX_CSV_DATA_ROWS) throw new CsvImportInputError(`CSV exceeds the ${MAX_CSV_DATA_ROWS.toLocaleString()} row limit.`);
   }
   if (!preflightHeader) throw new CsvImportInputError('The uploaded file is empty.');
 
@@ -244,12 +246,12 @@ export async function importCsv(filePath, userId, mapping, currency = 'INR', { i
       continue;
     }
     totalRows += 1;
-    if (totalRows > MAX_DATA_ROWS) throw new CsvImportInputError(`CSV exceeds the ${MAX_DATA_ROWS.toLocaleString()} row limit.`);
+    if (totalRows > MAX_CSV_DATA_ROWS) throw new CsvImportInputError(`CSV exceeds the ${MAX_CSV_DATA_ROWS.toLocaleString()} row limit.`);
     if (row.length !== header.length) {
       recordFailedRow(counters, rowNumber, `Expected ${header.length} columns but found ${row.length}.`);
       continue;
     }
-    const normalized = normalizeRow(row, mapping, String(userId), currency);
+    const normalized = normalizeRow(row, mapping, String(userId), currency, resolveTimeZone(timeZone));
     if (normalized.error) {
       recordFailedRow(counters, rowNumber, normalized.error);
       continue;

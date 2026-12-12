@@ -7,6 +7,7 @@ const csvImportSchema = new mongoose.Schema({
   filePath: { type: String, required: true, select: false },
   mapping: { type: mongoose.Schema.Types.Mixed, required: true, select: false },
   currency: { type: String, uppercase: true, enum: SUPPORTED_CURRENCIES, required: true },
+  timeZone: { type: String, trim: true, maxlength: 80, default: 'UTC' },
   status: { type: String, enum: ['QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED'], default: 'QUEUED', required: true },
   attempts: { type: Number, default: 0 },
   nextAttemptAt: { type: Date, default: Date.now },
@@ -21,6 +22,7 @@ const csvImportSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 csvImportSchema.index({ user: 1, createdAt: -1, _id: -1 });
+csvImportSchema.index({ user: 1, status: 1, updatedAt: -1, _id: -1 });
 csvImportSchema.index({ status: 1, createdAt: 1 });
 
 export default mongoose.model('CsvImport', csvImportSchema);

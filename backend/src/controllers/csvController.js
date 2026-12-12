@@ -10,6 +10,16 @@ import CsvImport from '../models/CsvImport.js';
 import { CsvParseError, previewCsv } from '../services/csvParser.js';
 import { logSafeError } from '../utils/safeLogger.js';
 import { releaseIngestionLease, renewIngestionLease } from '../middleware/ingestionLease.js';
+import { createOwnerStatusStream } from '../services/ownerStatusStream.js';
+
+export const streamCsvImport = createOwnerStatusStream({
+  isValidId: (id) => /^[a-f\d]{24}$/i.test(id),
+  terminalStatuses: ['COMPLETED', 'FAILED', 'CANCELLED'],
+  loadStatus: async (id, userId) => {
+    const job = await CsvImport.findOne({ _id: id, user: userId }).select('-filePath -mapping').lean();
+    return job && { id: String(job._id), originalName: job.originalName, status: job.status, result: job.result, error: job.lastError, createdAt: job.createdAt, updatedAt: job.updatedAt };
+  },
+});
 
 const uploadDirectory = path.join(os.tmpdir(), 'trac-csv-imports');
 mkdirSync(uploadDirectory, { recursive: true });
@@ -76,10 +86,9 @@ export async function previewCsvUpload(req, res) {
   }
   try {
     const preview = await previewCsv(req.file.path);
-    if (preview.rowCount > 50_000) return res.status(413).json({ message: 'This CSV has more than 50,000 data rows. Split it into smaller files.' });
     res.json({ ...preview, columns: preview.headers.map((name, index) => ({ name, index })), suggestedMapping: suggestMappings(preview.headers) });
   } catch (error) {
-    if (error instanceof CsvParseError) return res.status(400).json({ message: error.message });
+    if (error instanceof CsvParseError) return res.status(error.code === 'ROW_LIMIT' ? 413 : 400).json({ message: error.message });
     logSafeError('csv_preview_failed', error, req.requestId);
     return res.status(500).json({ message: 'Could not read this CSV.' });
   } finally {
@@ -114,7 +123,7 @@ export async function importCsvUpload(req, res) {
       storedPath = null;
       return res.status(410).json({ message: 'This account is being deleted.' });
     }
-    const job = await CsvImport.create({ user: req.user.id, originalName: path.basename(req.file.originalname).slice(0, 180), filePath: storedPath, mapping, currency: user.currency || 'INR' });
+    const job = await CsvImport.create({ user: req.user.id, originalName: path.basename(req.file.originalname).slice(0, 180), filePath: storedPath, mapping, currency: user.currency || 'INR', timeZone: req.timeZone || 'UTC' });
     res.status(202).json({ id: job.id, status: job.status, message: 'CSV accepted and queued for processing.' });
   } catch (error) {
     if (storedPath) await unlink(storedPath).catch(() => {});

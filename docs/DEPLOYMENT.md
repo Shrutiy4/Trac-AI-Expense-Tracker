@@ -2,7 +2,7 @@
 
 This is a production-style starting point for one host. It runs one Node process that serves the built React application, API routes, and the current Mongo-backed receipt/CSV workers. MongoDB stays on a private Docker network. Receipt images and queued CSV job files use a named persistent volume. A separate TLS reverse proxy on the host should send traffic to `127.0.0.1:5001`.
 
-This setup is not multi-host worker infrastructure. Do not increase app replicas: different containers would not share the local upload volume/worker assumptions. Use shared object storage and separately managed workers before scaling ingestion horizontally. Docker volumes also do not replace off-host database and file backups.
+This setup is not multi-host worker infrastructure. Do not increase app replicas: different containers would not share the local upload volume/worker assumptions. Use shared object storage and separately managed workers before scaling ingestion horizontally. Docker volumes also do not replace off-host database and file backups. The root `.dockerignore` keeps local environment files, uploads, dependency folders, tests, and repository metadata out of the image build context; runtime secrets are supplied through Compose environment configuration.
 
 ## Prepare secrets and public origin
 
@@ -37,9 +37,12 @@ Copy `.env.production.example` to `.env.production` and replace every placeholde
    docker compose --env-file .env.production run --rm app npm run migrate:goal-currency --prefix backend
    docker compose --env-file .env.production run --rm app npm run migrate:income-indexes --prefix backend
    docker compose --env-file .env.production run --rm app npm run migrate:expense-indexes --prefix backend
+   docker compose --env-file .env.production run --rm app npm run migrate:ingestion-source-indexes --prefix backend
+   docker compose --env-file .env.production run --rm app npm run migrate:attention-indexes --prefix backend
+   docker compose --env-file .env.production run --rm app npm run migrate:schema-indexes --prefix backend
    ```
 
-   The first API startup creates the rate-limit TTL index. Migration details and query-plan guidance are in [`backend/scripts/README.md`](../backend/scripts/README.md).
+   Run each migration before starting the new app version. The final schema-index pass explicitly creates every index declared by the current Mongoose models, including receipt/CSV worker indexes, goal and refresh-session indexes, and idempotency/deduplication constraints. Production API startup has `autoIndex` disabled, so it will not build indexes implicitly. Resolve duplicate-key/index-option errors before app startup; never drop conflicting financial records to make a migration pass. Migration details and query-plan guidance are in [`backend/scripts/README.md`](../backend/scripts/README.md).
 
 5. Start the application and verify both container health checks:
 

@@ -69,6 +69,16 @@ test('goal lifecycle derives owner and progress server-side and supports idempot
     assert.equal(editedBody.goal.currency, 'INR');
     assert.equal(String(editedBody.goal.user), String(owner._id));
 
+    const contributionPayload = { amount: 10000, expectedSavedAmount: 40000 };
+    assert.equal((await send(tokenFor(foreignUser), 'POST', `/${goalId}/contributions`, contributionPayload)).status, 404, 'goal contribution is owner-scoped');
+    const concurrentContributions = await Promise.all([
+      send(tokenFor(owner), 'POST', `/${goalId}/contributions`, contributionPayload),
+      send(tokenFor(owner), 'POST', `/${goalId}/contributions`, contributionPayload),
+    ]);
+    assert.deepEqual(concurrentContributions.map((response) => response.status).sort(), [200, 409], 'compare-and-swap allows only one concurrent contribution using the same saved balance');
+    assert.equal(Number((await Goal.findById(goalId)).savedAmount), 50000, 'a repeated request cannot add the same contribution twice');
+    assert.equal((await send(tokenFor(owner), 'POST', `/${goalId}/contributions`, { amount: 40000, expectedSavedAmount: 50000 })).status, 400, 'contributions cannot exceed the remaining target');
+
     const impossibleTarget = await send(tokenFor(owner), 'PATCH', `/${goalId}`, { targetAmount: 35000 });
     assert.equal(impossibleTarget.status, 400, 'target cannot be reduced below saved amount');
     const completed = await send(tokenFor(owner), 'PATCH', `/${goalId}/complete`);

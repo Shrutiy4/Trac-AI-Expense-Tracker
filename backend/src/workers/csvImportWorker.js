@@ -45,7 +45,7 @@ async function processJob(job, runImport) {
       const progress = await CsvImport.updateOne({ _id: job._id, status: 'PROCESSING', lockToken: job.lockToken }, { $set: { result } });
       if (progress.matchedCount !== 1) throw new LeaseLostError('CSV import lease was lost while saving progress.');
     };
-    const result = await runImport(job.filePath, String(job.user), job.mapping, job.currency, { importId: String(job._id), assertOwnership, onProgress: progressResult });
+    const result = await runImport(job.filePath, String(job.user), job.mapping, job.currency, { importId: String(job._id), timeZone: job.timeZone || 'UTC', assertOwnership, onProgress: progressResult });
     await heartbeatInFlight;
     const completed = await CsvImport.updateOne({ _id: job._id, status: 'PROCESSING', lockToken: job.lockToken }, { $set: { status: 'COMPLETED', result, processingStartedAt: null, lockToken: null, lastError: '' } });
     if (completed.modifiedCount !== 1) throw new LeaseLostError('CSV import lease was lost before completion.');

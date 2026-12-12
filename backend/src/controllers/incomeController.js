@@ -8,6 +8,7 @@ import { normalizeFinancialRecord } from '../services/financialIngestion.js';
 import { parseCalendarDateBound } from '../utils/utcDateRanges.js';
 import { hasLikelyTransactionMatch } from '../services/duplicateDetection.js';
 import { logSafeError } from '../utils/safeLogger.js';
+import { INGESTION_SOURCE_SET } from '../constants/ingestionSources.js';
 
 function publicIncome(income) {
   const value = income.toObject ? income.toObject() : income;
@@ -55,15 +56,19 @@ export async function listIncome(req, res) {
     if (typeof req.query.category !== 'string' || req.query.category.length > 80) return res.status(400).json({ message: 'Invalid category filter.' });
     filter.category = req.query.category;
   }
+  if (req.query.ingestionSource !== undefined) {
+    if (typeof req.query.ingestionSource !== 'string' || !INGESTION_SOURCE_SET.has(req.query.ingestionSource)) return res.status(400).json({ message: 'Invalid ingestion source filter.' });
+    filter.ingestionSource = req.query.ingestionSource;
+  }
   if (req.query.from || req.query.to) {
     filter.date = {};
     if (req.query.from) {
-      const from = parseCalendarDateBound(String(req.query.from), 'start');
+      const from = parseCalendarDateBound(String(req.query.from), 'start', req.timeZone);
       if (!from) return res.status(400).json({ message: 'Invalid from date.' });
       filter.date.$gte = from;
     }
     if (req.query.to) {
-      const to = parseCalendarDateBound(String(req.query.to), 'end');
+      const to = parseCalendarDateBound(String(req.query.to), 'end', req.timeZone);
       if (!to) return res.status(400).json({ message: 'Invalid to date.' });
       filter.date.$lte = to;
     }
@@ -71,7 +76,7 @@ export async function listIncome(req, res) {
   }
   if (typeof req.query.search === 'string' && req.query.search.trim()) {
     const pattern = new RegExp(escapeRegex(req.query.search.trim().slice(0, 100)), 'i');
-    filter.$or = [{ title: pattern }, { category: pattern }, { notes: pattern }];
+    filter.$or = [{ title: pattern }, { merchant: pattern }, { normalizedMerchant: pattern }, { category: pattern }, { notes: pattern }];
   }
   if (req.query.cursor) {
     const cursor = parseIncomeCursor(req.query.cursor, mongoose.isValidObjectId);
@@ -119,7 +124,7 @@ export async function markIncomeReviewed(req, res) {
 export async function createIncome(req, res) {
   const user = userObjectId(req, res);
   if (!user) return;
-  const { fields, error } = validateIncomePayload(req.body || {});
+  const { fields, error } = validateIncomePayload(req.body || {}, { timeZone: req.timeZone });
   if (error) return res.status(400).json({ message: error });
   const idempotencyKey = req.get('Idempotency-Key');
   if (!isValidIdempotencyKey(idempotencyKey)) return res.status(400).json({ message: 'A valid Idempotency-Key header is required for income creation.' });
@@ -168,7 +173,7 @@ export async function updateIncome(req, res) {
   const user = userObjectId(req, res);
   if (!user) return;
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Income record not found.' });
-  const { fields, error } = validateIncomePayload(req.body || {}, { partial: true });
+  const { fields, error } = validateIncomePayload(req.body || {}, { partial: true, timeZone: req.timeZone });
   if (error) return res.status(400).json({ message: error });
   if (Object.keys(fields).length === 0) return res.status(400).json({ message: 'Provide at least one field to update.' });
   try {

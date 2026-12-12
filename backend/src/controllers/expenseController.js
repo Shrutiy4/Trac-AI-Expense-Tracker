@@ -12,6 +12,7 @@ import { parseCalendarDateBound } from '../utils/utcDateRanges.js';
 import { hasLikelyTransactionMatch } from '../services/duplicateDetection.js';
 import { addExpenseCursor, parseExpenseCursor } from '../utils/expenseCursor.js';
 import { logSafeError } from '../utils/safeLogger.js';
+import { INGESTION_SOURCE_SET } from '../constants/ingestionSources.js';
 
 function publicExpense(expense) {
     const value = expense.toObject ? expense.toObject() : expense;
@@ -43,15 +44,20 @@ export const getExpenses = async (req, res) => {
           filter.needsReview = req.query.review === 'true';
         }
         if (typeof req.query.category === 'string' && req.query.category) filter.category = req.query.category.slice(0, 80);
+        if (req.query.ingestionSource !== undefined) {
+          if (typeof req.query.ingestionSource !== 'string' || !INGESTION_SOURCE_SET.has(req.query.ingestionSource)) return res.status(400).json({ message: 'Invalid ingestion source filter.' });
+          filter.ingestionSource = req.query.ingestionSource;
+        }
         if (typeof req.query.group === 'string' && req.query.group) filter.group = req.query.group === 'Ungrouped' ? { $in: [null, ''] } : req.query.group.slice(0, 80);
         if (typeof req.query.search === 'string' && req.query.search.trim()) {
           const escaped = req.query.search.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          filter.title = new RegExp(escaped, 'i');
+          const pattern = new RegExp(escaped, 'i');
+          filter.$or = [{ title: pattern }, { merchant: pattern }, { normalizedMerchant: pattern }, { category: pattern }, { notes: pattern }];
         }
         if (req.query.from || req.query.to) {
         filter.date = {};
-          if (req.query.from) { const start = parseCalendarDateBound(String(req.query.from), 'start'); if (!start) return res.status(400).json({ message: 'Invalid start date.' }); filter.date.$gte = start; }
-          if (req.query.to) { const end = parseCalendarDateBound(String(req.query.to), 'end'); if (!end) return res.status(400).json({ message: 'Invalid end date.' }); filter.date.$lte = end; }
+          if (req.query.from) { const start = parseCalendarDateBound(String(req.query.from), 'start', req.timeZone); if (!start) return res.status(400).json({ message: 'Invalid start date.' }); filter.date.$gte = start; }
+          if (req.query.to) { const end = parseCalendarDateBound(String(req.query.to), 'end', req.timeZone); if (!end) return res.status(400).json({ message: 'Invalid end date.' }); filter.date.$lte = end; }
           if (filter.date.$gte && filter.date.$lte && filter.date.$gte > filter.date.$lte) return res.status(400).json({ message: 'Start date must be on or before end date.' });
         }
         if (req.query.cursor) {
@@ -87,7 +93,7 @@ export const getExpense = async (req, res) => {
 };
 
 export const addExpense = async (req, res) => {
-  const { fields, error } = validateExpensePayload(req.body || {});
+  const { fields, error } = validateExpensePayload(req.body || {}, { timeZone: req.timeZone });
   if (error) return res.status(400).json({ message: error });
   const idempotencyKey = req.get('Idempotency-Key');
   if (!isValidIdempotencyKey(idempotencyKey)) return res.status(400).json({ message: 'A valid Idempotency-Key header is required for expense creation.' });
@@ -132,7 +138,7 @@ export const addExpense = async (req, res) => {
 export const updateExpense = async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Expense not found' });
     try {
-        const { fields: updates, error } = validateExpensePayload(req.body || {}, { partial: true });
+        const { fields: updates, error } = validateExpensePayload(req.body || {}, { partial: true, timeZone: req.timeZone });
         if (error) return res.status(400).json({ message: error });
         if (updates.category) {
             updates.category = await canonicalCategoryName(req.user.id, updates.category);

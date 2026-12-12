@@ -1,9 +1,10 @@
 import { getAccessToken } from '../lib/authToken';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Save } from 'lucide-react';
 import axios from '../lib/axios';
 import toast from 'react-hot-toast';
+import { formatReceiptDateInput } from '../utils/localDate';
 
 const EditExpense = () => {
   const { id } = useParams();
@@ -15,6 +16,7 @@ const EditExpense = () => {
     date: '',
     merchant: '',
     paymentMethod: '',
+    notes: '',
     category: '',
     customCategory: '',
     group: 'Ungrouped',
@@ -23,17 +25,28 @@ const EditExpense = () => {
 
   const [categories, setCategories] = useState([]);
   const [groups, setGroups] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [categoryError, setCategoryError] = useState('');
+  const [groupError, setGroupError] = useState('');
+  const [loadingCategories, setLoadingCategories] = useState(false);
+  const [loadingGroups, setLoadingGroups] = useState(false);
 
   useEffect(() => {
+    const controller = new AbortController();
     const token = getAccessToken();
     if (!token) {
       navigate('/login');
-      return;
+      return () => controller.abort();
     }
 
     const fetchExpense = async () => {
+      setLoading(true);
+      setLoadError('');
       try {
         const res = await axios.get(`/expenses/${id}`, {
+          signal: controller.signal,
           headers: {
             Authorization: `Bearer ${token}`
           }
@@ -42,8 +55,7 @@ const EditExpense = () => {
         const data = res.data;
 
         // Format date and amount
-        const rawDate = new Date(data.date);
-        const formattedDate = rawDate.toISOString().slice(0, 10);
+        const formattedDate = formatReceiptDateInput(data.date);
 
         setForm({
           ...data,
@@ -54,63 +66,50 @@ const EditExpense = () => {
           customGroup: ''
         });
       } catch (err) {
-        console.error('Error fetching expense:', err);
-        alert('Failed to fetch expense');
-        navigate('/');
+        if (!controller.signal.aborted) setLoadError(err.response?.data?.message || 'Expense could not be loaded.');
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
     fetchExpense();
+    return () => controller.abort();
   }, [id, navigate]);
 
-  // Fetch categories from backend
-  useEffect(() => {
-    const fetchCategories = async () => {
-      try {
-        const token = getAccessToken();
-        if (!token) return;
-
-        const res = await axios.get('/meta/categories', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-
-        const sorted = res.data
-          .filter(c => c !== 'Custom')
-          .sort((a, b) => a.localeCompare(b));
-
-        setCategories([...sorted, 'Custom']);
-      } catch (err) {
-        console.error('Failed to fetch categories', err);
-      }
-    };
-
-    fetchCategories();
+  const fetchCategories = useCallback(async () => {
+    setLoadingCategories(true);
+    try {
+      const token = getAccessToken();
+      if (!token) return;
+      const { data } = await axios.get('/meta/categories', { headers: { Authorization: `Bearer ${token}` } });
+      const sorted = data.filter(c => c !== 'Custom').sort((a, b) => a.localeCompare(b));
+      setCategories([...sorted, 'Custom']);
+      setCategoryError('');
+    } catch {
+      setCategoryError('Categories could not be loaded. Retry, or keep the current category.');
+    } finally {
+      setLoadingCategories(false);
+    }
   }, []);
 
-
-  // Fetch groups from backend
-  useEffect(() => {
-    const fetchGroups = async () => {
-      try {
-        const token = getAccessToken();
-        if (!token) return;
-
-        const res = await axios.get('/meta/groups', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-
-        const sorted = res.data
-          .filter(g => g !== 'Ungrouped' && g !== 'Custom')
-          .sort((a, b) => a.localeCompare(b));
-
-        setGroups(['Ungrouped', ...sorted, 'Custom']);
-      } catch (err) {
-        console.error('Failed to fetch groups', err);
-      }
-    };
-
-    fetchGroups();
+  const fetchGroups = useCallback(async () => {
+    setLoadingGroups(true);
+    try {
+      const token = getAccessToken();
+      if (!token) return;
+      const { data } = await axios.get('/meta/groups', { headers: { Authorization: `Bearer ${token}` } });
+      const sorted = data.filter(g => g !== 'Ungrouped' && g !== 'Custom').sort((a, b) => a.localeCompare(b));
+      setGroups(['Ungrouped', ...sorted, 'Custom']);
+      setGroupError('');
+    } catch {
+      setGroupError('Groups could not be loaded. Retry, or keep the current group.');
+    } finally {
+      setLoadingGroups(false);
+    }
   }, []);
+
+  useEffect(() => { fetchCategories(); }, [fetchCategories]);
+  useEffect(() => { fetchGroups(); }, [fetchGroups]);
 
   const handleInputChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -131,7 +130,10 @@ const EditExpense = () => {
       date: form.date
     };
 
+    setSaving(true);
     try {
+      if (form.category === 'Custom') await axios.post('/meta/categories', { name: form.customCategory }, { headers: { Authorization: `Bearer ${token}` } });
+      if (form.group === 'Custom') await axios.post('/meta/groups', { name: form.customGroup }, { headers: { Authorization: `Bearer ${token}` } });
       await axios.put(`/expenses/${id}`, updatedExpense, {
         headers: {
           Authorization: `Bearer ${token}`
@@ -141,13 +143,17 @@ const EditExpense = () => {
       toast.success('Expense updated!');
       navigate(-1);
     } catch (err) {
-      console.error('Error updating expense:', err);
-      alert('Update failed!');
+      toast.error(err.response?.data?.message || 'Expense could not be updated.');
+    } finally {
+      setSaving(false);
     }
   };
 
+  if (loading) return <div className="grid min-h-64 place-items-center" role="status">Loading expense…</div>;
+  if (loadError) return <main className="mx-auto max-w-3xl space-y-4"><div role="alert" className="alert alert-error">{loadError}</div><button className="btn btn-ghost" onClick={() => navigate(-1)}><ArrowLeft size={16} /> Back to expenses</button></main>;
+
   return (
-    <div className="p-4 sm:p-8 max-w-3xl mx-auto">
+    <main className="mx-auto max-w-3xl space-y-6">
       <button
         onClick={() => navigate(-1)}
         className="btn btn-sm btn-ghost mb-4 flex items-center gap-2"
@@ -155,23 +161,22 @@ const EditExpense = () => {
         <ArrowLeft size={18} /> Back
       </button>
 
-      <h2 className="text-2xl sm:text-3xl font-bold mb-1 text-primary text-center">Edit Expense</h2>
-      <p className="text-sm sm:text-base text-base-content/80 mb-6 text-center">
-        Make changes and save the expense
-      </p>
+      <header><p className="trac-eyebrow">Transactions</p><h2 className="mt-2 text-3xl font-semibold tracking-tight">Edit expense</h2><p className="mt-2 text-sm text-base-content/60">Update the saved transaction details.</p></header>
 
-      <form onSubmit={handleSubmit} className="bg-base-200 p-6 rounded-xl space-y-4 shadow-sm">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <form onSubmit={handleSubmit} className="trac-panel space-y-4 p-5 sm:p-7">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label className="form-control"><span className="label-text mb-1">Expense title</span>
           <input
-            type="date"
+            type="text"
             name="title"
             value={form.title}
             onChange={handleInputChange}
             placeholder="Title"
-            className="input input-bordered w-full"
+            className="input input-bordered w-full rounded-xl"
             required
-          />
+          /></label>
 
+          <label className="form-control"><span className="label-text mb-1">Amount ({form.currency || localStorage.getItem('currency') || 'INR'})</span>
           <input
             type="number"
             step="0.01"
@@ -179,50 +184,56 @@ const EditExpense = () => {
             value={form.amount}
             onChange={handleInputChange}
             placeholder={`Amount (${form.currency || localStorage.getItem('currency') || 'INR'})`}
-            className="input input-bordered w-full"
+            className="input input-bordered w-full rounded-xl"
             required
-          />
+          /></label>
 
+          <label className="form-control"><span className="label-text mb-1">Purchase date</span>
           <input
-            type="text"
+            type="date"
             name="date"
             value={form.date}
             onChange={handleInputChange}
-            className="input input-bordered w-full"
+            className="input input-bordered w-full rounded-xl"
             required
-          />
+          /></label>
 
+          <label className="form-control"><span className="label-text mb-1">Merchant</span>
           <input
             type="text"
             name="merchant"
             value={form.merchant}
             onChange={handleInputChange}
             placeholder="Merchant"
-            className="input input-bordered w-full"
-          />
+            className="input input-bordered w-full rounded-xl"
+          /></label>
 
+          <label className="form-control"><span className="label-text mb-1">Payment method</span>
           <input
             type="text"
             name="paymentMethod"
             value={form.paymentMethod}
             onChange={handleInputChange}
             placeholder="Payment Method"
-            className="input input-bordered w-full"
-          />
+            className="input input-bordered w-full rounded-xl"
+          /></label>
 
-          <div>
+          <div className="form-control">
+            <span className="label-text mb-1">Category</span>
             <select
               name="category"
               value={form.category}
               onChange={handleInputChange}
-              className="select select-bordered w-full"
+              className="select select-bordered w-full rounded-xl"
               required
             >
               <option value="" disabled>Select Category</option>
+              {form.category && !categories.includes(form.category) && <option value={form.category}>{form.category} (current)</option>}
               {categories.map((cat) => (
                 <option key={cat} value={cat}>{cat}</option>
               ))}
             </select>
+            {categoryError && <div className="mt-2 text-sm text-error" role="alert">{categoryError} <button type="button" className="link link-hover" disabled={loadingCategories} onClick={fetchCategories}>{loadingCategories ? 'Retrying…' : 'Retry'}</button></div>}
 
             {form.category === 'Custom' && (
               <input
@@ -237,17 +248,20 @@ const EditExpense = () => {
             )}
           </div>
           
-          <div>
+          <div className="form-control">
+            <span className="label-text mb-1">Group</span>
             <select
               name="group"
               value={form.group}
               onChange={handleInputChange}
-              className="select select-bordered w-full"
+              className="select select-bordered w-full rounded-xl"
             >
+              {form.group && !groups.includes(form.group) && <option value={form.group}>{form.group} (current)</option>}
               {groups.map((grp) => (
                 <option key={grp} value={grp}>{grp === 'Ungrouped' ? 'No Group (Optional)' : grp}</option>
               ))}
             </select>
+            {groupError && <div className="mt-2 text-sm text-error" role="alert">{groupError} <button type="button" className="link link-hover" disabled={loadingGroups} onClick={fetchGroups}>{loadingGroups ? 'Retrying…' : 'Retry'}</button></div>}
 
             {form.group === 'Custom' && (
               <input
@@ -262,11 +276,13 @@ const EditExpense = () => {
           </div>
         </div>
 
-        <button type="submit" className="btn btn-primary mt-4 w-full sm:w-auto flex gap-2">
-          <Save size={18} /> Save Changes
+        <label className="form-control"><span className="label-text mb-1">Notes (optional)</span><textarea name="notes" value={form.notes || ''} onChange={handleInputChange} maxLength={500} rows={3} className="textarea textarea-bordered w-full rounded-xl" placeholder="Add a note for future reference" /></label>
+
+        <button type="submit" disabled={saving} className="btn btn-primary mt-4 w-full gap-2 rounded-xl sm:w-auto">
+          {saving ? <span className="loading loading-spinner loading-sm" /> : <Save size={18} />} Save Changes
         </button>
       </form>
-    </div>
+    </main>
   );
 };
 

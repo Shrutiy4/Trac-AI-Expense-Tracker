@@ -1,241 +1,123 @@
-import { getAccessToken } from '../lib/authToken';
-import React, { useEffect, useRef, useState } from 'react'
-import PieChartComponent from '../components/charts/PieChartComponent'
-import LineChartComponent from '../components/charts/LineChartComponent'
-import BarChartComponent from '../components/charts/BarChartComponent'
-import InsightsPanel from '../components/InsightsPanel'
-import VerifiedFinancialFacts from '../components/VerifiedFinancialFacts'
-import api from '../lib/axios'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Bot, CheckCircle2, CircleAlert, LoaderCircle, Sparkles } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import VerifiedFinancialFacts from '../components/VerifiedFinancialFacts';
+import api from '../lib/axios';
 
-const SmartInsights = () => {
-  const navigate = useNavigate()
+const starterQuestions = [
+  'How much did I spend this month?',
+  'How much did I spend on food this month?',
+  'What are my biggest expenses this month?',
+  'How much did I save last month?',
+  'Where am I overspending?',
+  'Can I afford my laptop goal in six months?',
+  'Am I saving well this month?',
+];
 
-  const tips = [
-    "💡 Tip: Setting a weekly budget can help curb impulse purchases.",
-    "💡 Tip: Group similar expenses to spot overspending patterns.",
-    "💡 Tip: Avoid emotional purchases by waiting 24 hours before buying.",
-    "💡 Tip: Log your cash expenses too — they add up silently.",
-    "💡 Tip: Categorize expenses to improve your saving strategy.",
-    "💡 Tip: Compare monthly trends to evaluate progress over time.",
-  ];
+function friendlyError(error) {
+  const status = error.response?.status;
+  if (status === 422) return error.response?.data?.message || 'I could not find enough verified data to answer that. Try a supported question about this month, categories, or goals.';
+  if (status === 503) return error.response?.data?.message || 'Financial facts or Trac AI are temporarily unavailable. Your analytics are still available.';
+  if (status === 504) return 'Trac AI took too long to respond. Please try again.';
+  return error.response?.data?.message || 'Trac AI is temporarily unavailable. Please try again.';
+}
 
-
-  const [randomTip] = useState(() => {
-    const index = Math.floor(Math.random() * tips.length);
-    return tips[index];
-  });
-
-
-  const [pieData, setPieData] = useState([])
-  const [lineData, setLineData] = useState([])
-  const [barData, setBarData] = useState([])
-  const [insights, setInsights] = useState('Loading AI suggestions...')
-  const [verifiedFacts, setVerifiedFacts] = useState([])
-  const [answerVerified, setAnswerVerified] = useState(null)
+export default function SmartInsights() {
+  const navigate = useNavigate();
+  const activeRequest = useRef(null);
   const [question, setQuestion] = useState('');
+  const [answer, setAnswer] = useState('');
+  const [facts, setFacts] = useState([]);
+  const [answerVerified, setAnswerVerified] = useState(null);
   const [asking, setAsking] = useState(false);
-  const activeInsightsRequest = useRef(null);
-  const [chartsLoading, setChartsLoading] = useState(true);
-  const [chartsError, setChartsError] = useState('');
+  const [error, setError] = useState('');
 
-  const currentYear = new Date().getUTCFullYear();
-  const currentMonth = new Date().getUTCMonth() + 1;
+  useEffect(() => () => activeRequest.current?.abort(), []);
 
-  const [pieYear, setPieYear] = useState(currentYear);
-  const [lineMonth, setLineMonth] = useState(currentMonth);
-  const [lineYear, setLineYear] = useState(currentYear);
-  const [barYear, setBarYear] = useState(currentYear);
-
-
-  useEffect(() => {
-    const token = getAccessToken();
-    if (!token) {
-      navigate('/login');
-      return;
-    }
-
+  async function ask(value = question) {
+    const prompt = value.trim().slice(0, 500);
+    if (!prompt || asking) return;
+    activeRequest.current?.abort();
     const controller = new AbortController();
-    const fetchCharts = async () => {
-      setChartsLoading(true);
-      setChartsError('');
-      try {
-        const headers = { Authorization: `Bearer ${token}` };
-
-        const [pieRes, lineRes, barRes] = await Promise.all([
-          api.get(`/analytics/category-this-year?year=${pieYear}`, { headers, signal: controller.signal }),
-          api.get(`/analytics/daily-this-month?month=${lineMonth}&year=${lineYear}`, { headers, signal: controller.signal }),
-          api.get(`/analytics/monthly-this-year?year=${barYear}`, { headers, signal: controller.signal })
-        ]);
-
-        setPieData(pieRes.data);
-        setLineData(lineRes.data);
-        setBarData(barRes.data);
-      } catch (err) {
-        if (!controller.signal.aborted) {
-          console.error('Error fetching analytics:', err);
-          setChartsError('Unable to load charts. Please try again.');
-        }
-      } finally {
-        if (!controller.signal.aborted) setChartsLoading(false);
-      }
-    };
-
-    fetchCharts();
-    return () => controller.abort();
-  }, [navigate, pieYear, lineMonth, lineYear, barYear]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    activeInsightsRequest.current = controller;
-    const token = getAccessToken();
-    if (!token) {
-      navigate('/login');
-      return () => controller.abort();
-    }
-
-    api.post('/ai/suggestions', {}, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: controller.signal,
-    }).then(({ data }) => {
-      const text = data.answer || 'No insights available.';
-      const suggestionsArray = text.split('\n').filter(line =>
-        line.trim() && (line.startsWith('-') || line.startsWith('•') || line.startsWith('🔹') || line.match(/^\d+[.)]/))
-      );
-      setInsights(suggestionsArray.length > 0 ? suggestionsArray : [text]);
-      setVerifiedFacts(data.facts || []);
-      setAnswerVerified(data.answerVerified ?? null);
-    }).catch((error) => {
-      if (!controller.signal.aborted) {
-        console.error('Error generating AI suggestions:', error);
-        setInsights([error.response?.data?.message || 'AI insights are temporarily unavailable.']);
-        setVerifiedFacts([]);
-        setAnswerVerified(null);
-      }
-    }).finally(() => {
-      if (activeInsightsRequest.current === controller) activeInsightsRequest.current = null;
-    });
-    return () => {
-      controller.abort();
-      if (activeInsightsRequest.current === controller) activeInsightsRequest.current = null;
-    };
-  }, [navigate]);
-
-  useEffect(() => () => {
-    activeInsightsRequest.current?.abort();
-    activeInsightsRequest.current = null;
-  }, []);
-
-  const askQuestion = async (event) => {
-    event.preventDefault();
-    if (!question.trim()) return;
-    activeInsightsRequest.current?.abort();
-    const controller = new AbortController();
-    activeInsightsRequest.current = controller;
+    activeRequest.current = controller;
+    setQuestion(prompt);
     setAsking(true);
-    setInsights(['Checking your question…']);
-    setVerifiedFacts([]);
+    setAnswer('');
+    setFacts([]);
     setAnswerVerified(null);
+    setError('');
     try {
-      const { data } = await api.post('/ai/suggestions', { question: question.trim().slice(0, 500) }, { signal: controller.signal });
-      setInsights([data.answer || 'No answer was returned.']);
-      setVerifiedFacts(data.facts || []);
+      const { data } = await api.post('/ai/suggestions', { question: prompt }, { signal: controller.signal });
+      setAnswer(data.answer || 'No answer was returned.');
+      setFacts(Array.isArray(data.facts) ? data.facts : []);
       setAnswerVerified(data.answerVerified ?? null);
-    } catch (error) {
+    } catch (requestError) {
       if (controller.signal.aborted) return;
-      setInsights([error.response?.data?.message || 'AI insights are temporarily unavailable.']);
-      setVerifiedFacts([]);
-      setAnswerVerified(null);
+      if (requestError.response?.status === 401) {
+        navigate('/login', { replace: true });
+        return;
+      }
+      setError(friendlyError(requestError));
     } finally {
-      if (activeInsightsRequest.current === controller) {
-        activeInsightsRequest.current = null;
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
         setAsking(false);
       }
     }
-  };
+  }
 
-
-  return (
-    <div className="p-6 bg-base-200 min-h-full space-y-6">
-      {/* Page Header */}
-      <div className="text-center lg:text-left">
-        <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-primary">SMART INSIGHTS</h1>
-        <p className="text-sm text-base-content/80 mt-1">
-          Visualize your expenses and gain actionable AI suggestions to save more.
-        </p>
+  return <div className="mx-auto max-w-5xl space-y-7">
+    <header className="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <p className="trac-eyebrow flex items-center gap-2"><Sparkles size={14} className="text-primary" /> Trac AI</p>
+        <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Ask about your finances.</h2>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-base-content/60">Get a clear explanation grounded in your recorded income, spending and goals. Verified figures come directly from your account data.</p>
       </div>
+      <Link to="/analytics" className="btn btn-ghost btn-sm gap-2 text-base-content/65">Open Analytics <ArrowUpRight size={15} /></Link>
+    </header>
 
-      {/* Tip Box */}
-      <div className="bg-warning text-warning-content px-4 py-2 rounded-md text-center font-medium shadow">
-        {randomTip}
-      </div>
-
-      {/* Graph Section */}
-      <div className="flex flex-col lg:flex-row gap-4">
-        <div className="bg-base-100 p-4 rounded-xl shadow w-full lg:w-1/3">
-          <div className="flex justify-between items-center mb-2">
-            <h2 className="font-semibold text-base">Spending by Category</h2>
-            <select className="select select-sm" value={pieYear} onChange={(e) => setPieYear(parseInt(e.target.value))}>
-              {[...Array(5)].map((_, idx) => {
-                const y = currentYear - idx;
-                return <option key={y} value={y}>{y}</option>;
-              })}
-            </select>
-          </div>
-
-          <PieChartComponent data={pieData} />
-        </div>
-
-        <div className="bg-base-100 p-4 rounded-xl shadow w-full lg:w-1/3">
-          <div className="flex justify-between items-center mb-2">
-            <h2 className="font-semibold text-base">Daily Expense Trend</h2>
-            <div className="flex gap-0">
-              <select className="select select-sm" value={lineMonth} onChange={(e) => setLineMonth(parseInt(e.target.value))}>
-                {Array.from({ length: 12 }, (_, i) => (
-                  <option key={i + 1} value={i + 1}>{new Date(0, i).toLocaleString('default', { month: 'short' })}</option>
-                ))}
-              </select>
-              <select className="select select-sm" value={lineYear} onChange={(e) => setLineYear(parseInt(e.target.value))}>
-                {[...Array(5)].map((_, idx) => {
-                  const y = currentYear - idx;
-                  return <option key={y} value={y}>{y}</option>;
-                })}
-              </select>
-            </div>
-          </div>
-
-          <LineChartComponent data={lineData} />
-        </div>
-
-        <div className="bg-base-100 p-4 rounded-xl shadow w-full lg:w-1/3">
-          <div className="flex justify-between items-center mb-2">
-            <h2 className="font-semibold text-base">Monthly Overview</h2>
-            <select className="select select-sm" value={barYear} onChange={(e) => setBarYear(parseInt(e.target.value))}>
-              {[...Array(5)].map((_, idx) => {
-                const y = currentYear - idx;
-                return <option key={y} value={y}>{y}</option>;
-              })}
-            </select>
-          </div>
-
-          <BarChartComponent data={barData} />
+    <section className="trac-panel overflow-hidden" aria-labelledby="assistant-heading">
+      <div className="border-b border-base-300 px-5 py-4 sm:px-7">
+        <div className="flex items-center gap-3">
+          <div className="grid h-10 w-10 place-items-center rounded-xl border border-primary/20 bg-primary/10 text-primary"><Bot size={20} strokeWidth={1.7} /></div>
+          <div><h3 id="assistant-heading" className="font-semibold">Financial assistant</h3><p className="text-xs text-base-content/50">Private to your authenticated account</p></div>
         </div>
       </div>
-      {(chartsLoading || chartsError) && (
-        <p role={chartsError ? 'alert' : 'status'} className={chartsError ? 'text-error' : 'text-base-content/70'}>
-          {chartsError || 'Loading analytics charts…'}
-        </p>
-      )}
 
-      {/* AI Insights Panel */}
-      <div className="bg-base-100 p-6 rounded-xl shadow">
-        <h2 className="text-xl font-bold text-primary mb-4">AI-Powered Suggestions 💡</h2>
-        <form onSubmit={askQuestion} className="mb-5 flex flex-col gap-2 sm:flex-row"><input className="input input-bordered min-w-0 flex-1" maxLength="500" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about spending, savings, or an active goal" aria-label="Ask a finance question" /><button className="btn btn-primary" disabled={asking || !question.trim()}>{asking ? 'Thinking…' : 'Ask'}</button></form>
-        <InsightsPanel suggestions={insights} />
-        <VerifiedFinancialFacts facts={verifiedFacts} unverifiedAnswer={answerVerified === false} />
+      <div className="space-y-6 p-5 sm:p-7">
+        <form onSubmit={(event) => { event.preventDefault(); ask(); }} className="space-y-3">
+          <label htmlFor="finance-question" className="text-sm font-medium">What would you like to understand?</label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input id="finance-question" className="input input-bordered h-12 min-w-0 flex-1 border-base-300 bg-base-200 focus:border-primary" value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={500} placeholder="Ask about this month's spending, a category, or a goal…" disabled={asking} />
+            <button className="btn btn-primary min-h-12 px-6" type="submit" disabled={asking || !question.trim()}>{asking ? <><LoaderCircle size={16} className="animate-spin" /> Analyzing</> : <><Sparkles size={16} /> Ask Trac</>}</button>
+          </div>
+          <p className="text-xs text-base-content/45">Trac uses approved financial summaries; the AI cannot query your database or create transactions.</p>
+        </form>
+
+        {!answer && !error && !asking && <div>
+          <p className="mb-3 text-xs font-medium text-base-content/50">TRY A QUESTION</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {starterQuestions.map((item) => <button type="button" key={item} onClick={() => ask(item)} className="group flex min-h-12 items-center justify-between gap-3 rounded-xl border border-base-300 bg-base-200/60 px-4 text-left text-sm text-base-content/75 transition-colors hover:border-primary/40 hover:bg-base-200"><span>{item}</span><ArrowUpRight size={15} className="shrink-0 text-base-content/35 group-hover:text-primary" /></button>)}
+          </div>
+        </div>}
+
+        {asking && <div role="status" aria-live="polite" className="flex items-center gap-3 rounded-xl border border-base-300 bg-base-200/60 p-4 text-sm text-base-content/65"><LoaderCircle size={17} className="animate-spin text-primary" /> Trac is checking your financial data and preparing an explanation…</div>}
+
+        {error && <div role="alert" className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/5 p-4 text-sm"><CircleAlert size={17} className="mt-0.5 shrink-0 text-warning" /><div><p className="font-medium">Couldn’t answer that yet</p><p className="mt-1 text-base-content/65">{error}</p><button type="button" className="btn btn-ghost btn-xs mt-2" onClick={() => ask()}>Try again</button></div></div>}
+
+        {answer && <div className="space-y-4" aria-live="polite">
+          <article className="rounded-xl border border-base-300 bg-base-200/60 p-4 sm:p-5">
+            <div className="mb-3 flex items-center gap-2 text-xs font-medium text-base-content/50"><Bot size={15} className="text-primary" /> TRAC AI {answerVerified === true && <span className="ml-auto flex items-center gap-1 text-income"><CheckCircle2 size={13} /> Checked against account data</span>}</div>
+            <p className="whitespace-pre-wrap text-sm leading-7 text-base-content/85">{answer}</p>
+          </article>
+          <VerifiedFinancialFacts facts={facts} unverifiedAnswer={answerVerified === false} />
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setAnswer(''); setFacts([]); setError(''); setAnswerVerified(null); }}>Ask another question</button>
+        </div>}
       </div>
-    </div>
-  )
+    </section>
+
+    <aside className="rounded-xl border border-base-300/80 px-4 py-3 text-xs leading-5 text-base-content/50">
+      <strong className="font-medium text-base-content/65">How answers work:</strong> your question is sent to the authenticated API. The backend selects from limited financial tools, derives your account ID from the verified session, runs owner-scoped calculations, and gives only those structured facts to the model for explanation. Unsupported personal questions fail closed.
+    </aside>
+  </div>;
 }
-
-export default SmartInsights

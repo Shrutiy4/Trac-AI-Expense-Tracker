@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import Category from '../models/Category.js';
 import Group from '../models/Group.js';
 import Expense from '../models/Expense.js';
@@ -117,6 +118,7 @@ export const listManagedCategories = async (req, res) => {
 };
 
 export const deleteCategory = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: 'Custom category not found.' });
   try {
     const category = await Category.findOne({ _id: req.params.id, createdBy: req.user.id });
     if (!category) return res.status(404).json({ error: 'Custom category not found.' });

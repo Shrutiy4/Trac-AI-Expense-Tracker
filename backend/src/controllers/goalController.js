@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import Goal from '../models/Goal.js';
-import { calculateGoal, validateGoalPayload } from '../utils/goalCalculations.js';
+import { calculateGoal, validateGoalContribution, validateGoalPayload } from '../utils/goalCalculations.js';
 import { hashIdempotencyKey, hashRequestBody, isValidIdempotencyKey } from '../utils/idempotency.js';
 import User from '../models/User.js';
 import { logSafeError } from '../utils/safeLogger.js';
@@ -56,7 +56,7 @@ export async function listGoals(req, res) {
 export async function createGoal(req, res) {
   const user = authenticatedOwner(req, res);
   if (!user) return;
-  const { fields, error } = validateGoalPayload(req.body || {});
+  const { fields, error } = validateGoalPayload(req.body || {}, { timeZone: req.timeZone });
   if (error) return res.status(400).json({ message: error });
   const key = req.get('Idempotency-Key');
   if (!isValidIdempotencyKey(key)) return res.status(400).json({ message: 'A valid Idempotency-Key header is required for goal creation.' });
@@ -71,7 +71,7 @@ export async function createGoal(req, res) {
     }
     const account = await User.findById(user).select('currency').lean();
     if (!account) return res.status(401).json({ message: 'User account is unavailable.' });
-    const goal = await Goal.create({ ...fields, currency: account.currency || 'INR', user, status, idempotencyKeyHash: keyHash, requestHash });
+    const goal = await Goal.create({ ...fields, deadlineTimeZone: req.timeZone || 'UTC', currency: account.currency || 'INR', user, status, idempotencyKeyHash: keyHash, requestHash });
     res.status(201).json({ goal: serialize(goal) });
   } catch (err) {
     if (err.code === 11000) {
@@ -90,7 +90,7 @@ export async function updateGoal(req, res) {
   const user = authenticatedOwner(req, res);
   if (!user) return;
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Goal not found.' });
-  const { fields, error } = validateGoalPayload(req.body || {}, { partial: true });
+  const { fields, error } = validateGoalPayload(req.body || {}, { partial: true, timeZone: req.timeZone });
   if (error) return res.status(400).json({ message: error });
   if (Object.keys(fields).length === 0) return res.status(400).json({ message: 'Provide at least one field to update.' });
   try {
@@ -100,7 +100,13 @@ export async function updateGoal(req, res) {
     const nextSaved = fields.savedAmount ?? existing.savedAmount;
     if (nextSaved > nextTarget) return res.status(400).json({ message: 'Saved amount cannot exceed the target.' });
     const status = nextSaved >= nextTarget ? 'COMPLETE' : 'ACTIVE';
-    const goal = await Goal.findOneAndUpdate({ _id: req.params.id, user }, { $set: { ...fields, status } }, { new: true, runValidators: true });
+    const goal = await Goal.findOneAndUpdate({ _id: req.params.id, user }, {
+      $set: {
+        ...fields,
+        ...(fields.deadline ? { deadlineTimeZone: req.timeZone || 'UTC' } : {}),
+        status,
+      },
+    }, { new: true, runValidators: true });
     res.json({ goal: serialize(goal) });
   } catch (err) {
     logSafeError('goal_update_failed', err, req.requestId);
@@ -122,6 +128,43 @@ export async function completeGoal(req, res) {
   } catch (error) {
     logSafeError('goal_complete_failed', error, req.requestId);
     res.status(500).json({ message: 'Failed to complete goal.' });
+  }
+}
+
+export async function addGoalContribution(req, res) {
+  const user = authenticatedOwner(req, res);
+  if (!user) return;
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Goal not found.' });
+  const { fields, error } = validateGoalContribution(req.body);
+  if (error) return res.status(400).json({ message: error });
+  const { amount, expectedSavedAmount } = fields;
+  try {
+    const existing = await Goal.findOne({ _id: req.params.id, user });
+    if (!existing) return res.status(404).json({ message: 'Goal not found.' });
+    if (existing.status !== 'ACTIVE') return res.status(409).json({ message: 'This goal is already complete.' });
+    if (Number(existing.savedAmount) !== expectedSavedAmount) return res.status(409).json({ message: 'Goal progress changed. The latest amount has been loaded; review it before adding funds again.' });
+    const nextSavedAmount = Math.round((expectedSavedAmount + amount + Number.EPSILON) * 100) / 100;
+    if (nextSavedAmount > Number(existing.targetAmount)) return res.status(400).json({ message: 'Contribution cannot exceed the remaining goal amount.' });
+
+    const goal = await Goal.findOneAndUpdate(
+      {
+        _id: existing._id,
+        user,
+        status: 'ACTIVE',
+        savedAmount: expectedSavedAmount,
+        $expr: { $lte: [{ $add: ['$savedAmount', amount] }, '$targetAmount'] },
+      },
+      [
+        { $set: { savedAmount: { $round: [{ $add: ['$savedAmount', amount] }, 2] } } },
+        { $set: { status: { $cond: [{ $gte: ['$savedAmount', '$targetAmount'] }, 'COMPLETE', 'ACTIVE'] } } },
+      ],
+      { new: true },
+    );
+    if (!goal) return res.status(409).json({ message: 'Goal progress changed. Reload the goal and try again.' });
+    res.json({ goal: serialize(goal) });
+  } catch (error) {
+    logSafeError('goal_contribution_failed', error, req.requestId);
+    res.status(500).json({ message: 'Failed to add funds to this goal.' });
   }
 }
 

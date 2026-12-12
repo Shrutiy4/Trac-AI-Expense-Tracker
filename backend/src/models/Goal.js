@@ -7,6 +7,7 @@ const goalSchema = new mongoose.Schema({
   targetAmount: { type: Number, required: true, min: 0.01 },
   savedAmount: { type: Number, required: true, min: 0, default: 0 },
   deadline: { type: Date, required: true },
+  deadlineTimeZone: { type: String, trim: true, maxlength: 80, default: 'UTC' },
   currency: { type: String, uppercase: true, trim: true, enum: SUPPORTED_CURRENCIES, default: 'INR' },
   notes: { type: String, trim: true, maxlength: 1000, default: '' },
   status: { type: String, enum: ['ACTIVE', 'COMPLETE'], default: 'ACTIVE', required: true },

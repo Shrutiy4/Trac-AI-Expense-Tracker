@@ -10,6 +10,9 @@ import { revokeFamilyIfPreviouslyUsed, rotateRefreshToken } from '../services/re
 const ACCESS_TOKEN_TTL = '15m';
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const REFRESH_COOKIE = 'trac_refresh';
+// A valid cost-10 hash keeps unknown-identifier login attempts on the same
+// bcrypt work path as wrong-password attempts without storing a usable password.
+const DUMMY_PASSWORD_HASH = '$2b$10$ym/sxmmkoleTMSa8TEK7v.NHQn6ORN6nYzDGdCfdt7qcAW0WLXoSq';
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
 const issueAccessToken = (userId) => jwt.sign({ id: userId }, process.env.JWT_SECRET, { expiresIn: ACCESS_TOKEN_TTL, algorithm: 'HS256' });
 const cookieOptions = () => `Path=/api/auth; HttpOnly; SameSite=Strict${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`;
@@ -43,8 +46,7 @@ export const register = async (req, res) => {
   try {
     const existingUser = await User.findOne({ $or: [{ username }, { email }] })
     if (existingUser) {
-      const conflictField = existingUser.username === username ? 'Username' : 'Email'
-      return res.status(400).json({ message: `${conflictField} already in use.` })
+      return res.status(409).json({ message: 'An account already uses that username or email.' })
     }
 
     const hashedPassword = await bcrypt.hash(password, 10)
@@ -57,7 +59,8 @@ export const register = async (req, res) => {
 
     await issueLoginResponse(newUser, res, 201)
   } catch (error) {
-    if (error.code === 11000) return res.status(409).json({ message: 'Username or email is already in use.' });
+    if (error.code === 11000) return res.status(409).json({ message: 'An account already uses that username or email.' });
+    logSafeError('registration_failed', error, req.requestId);
     res.status(500).json({ message: 'Server error during registration.' })
   }
 }
@@ -74,12 +77,11 @@ export const login = async (req, res) => {
       $or: [{ username: identifier }, { email: identifier }],
     }).select('+password')
 
-    if (!user) return res.status(401).json({ message: 'Invalid username/email or password.' })
-
-    const isMatch = await bcrypt.compare(password, user.password)
-    if (!isMatch) return res.status(401).json({ message: 'Invalid username/email or password.' })
+    const isMatch = await bcrypt.compare(password, user?.password || DUMMY_PASSWORD_HASH)
+    if (!user || !isMatch) return res.status(401).json({ message: 'Invalid username/email or password.' })
     await issueLoginResponse(user, res, 200)
   } catch (error) {
+    logSafeError('login_failed', error, req.requestId);
     res.status(500).json({ message: 'Server error during login.' })
   }
 }
@@ -118,10 +120,17 @@ export const refreshSession = async (req, res) => {
 
 export const logout = async (req, res) => {
   const token = readRefreshToken(req);
+  let revocationFailed = false;
   if (token) {
     try { await RefreshSession.updateOne({ tokenHash: hashToken(token), revokedAt: null }, { $set: { revokedAt: new Date() } }); }
-    catch (error) { logSafeError('session_revoke_failed', error, req.requestId); }
+    catch (error) { revocationFailed = true; logSafeError('session_revoke_failed', error, req.requestId); }
   }
   clearRefreshCookie(res);
+  if (revocationFailed) {
+    return res.status(503).json({
+      code: 'SESSION_REVOCATION_UNCONFIRMED',
+      message: 'The browser cookie was cleared, but server-side session revocation could not be confirmed.',
+    });
+  }
   res.status(204).end();
 };

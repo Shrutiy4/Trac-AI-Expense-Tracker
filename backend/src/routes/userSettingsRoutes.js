@@ -2,6 +2,7 @@ import express from 'express'
 import {
   updateTheme,
   updateNotification,
+  updateTimeZone,
   getCurrency,
   updateCurrency,
   changePassword,
@@ -18,6 +19,7 @@ const router = express.Router();
 
 router.put('/settings/theme', authMiddleware, updateTheme);
 router.put('/settings/notifications', authMiddleware, updateNotification);
+router.put('/settings/time-zone', authMiddleware, updateTimeZone);
 router.put('/settings/currency', authMiddleware, updateCurrency);
 router.get('/settings/currency', authMiddleware, getCurrency);
 router.put('/change-password', authMiddleware, changePassword);

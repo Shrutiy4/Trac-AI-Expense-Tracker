@@ -1,6 +1,18 @@
-import { deterministicQuestionKind, requestedMonthlyPeriod } from './aiIntent.js';
+import { deterministicCategoryRequest, deterministicQuestionKind, requestedMonthlyPeriod } from './aiIntent.js';
+
+export function deterministicCategoryAnswer(request, facts) {
+  if (!request || !facts?.period) return null;
+  const monthKey = request.period === 'previous' ? 'previousMonth' : 'currentMonth';
+  const monthLabel = facts.period[monthKey];
+  if (!monthLabel) return null;
+  const matched = facts.categorySpending?.find((item) => item.category.toLocaleLowerCase() === request.category.toLocaleLowerCase());
+  const amount = matched?.[request.period === 'previous' ? 'previousMonth' : 'currentMonth'] ?? 0;
+  return `You recorded ${Number(amount).toFixed(2)} ${facts.currency} in ${request.category} expenses for ${monthLabel}.`;
+}
 
 export function deterministicFinancialAnswer(question, facts) {
+  const categoryRequest = deterministicCategoryRequest(question);
+  if (categoryRequest) return deterministicCategoryAnswer(categoryRequest, facts);
   const kind = deterministicQuestionKind(question);
   if (!kind) return null;
   const monthKey = requestedMonthlyPeriod(question) === 'previous' ? 'previousMonth' : 'currentMonth';

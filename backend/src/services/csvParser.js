@@ -3,16 +3,51 @@ import { StringDecoder } from 'node:string_decoder';
 
 const MAX_COLUMNS = 200;
 const MAX_FIELD_CHARACTERS = 16_384;
+export const MAX_CSV_DATA_ROWS = 50_000;
+const DELIMITER_CANDIDATES = [',', ';', '\t'];
+
+async function detectCsvDelimiter(filePath) {
+  const input = createReadStream(filePath, { highWaterMark: 64 * 1024 });
+  const decoder = new StringDecoder('utf8');
+  let sample = '';
+  try {
+    for await (const chunk of input) {
+      sample += decoder.write(chunk);
+      if (sample.length >= 64 * 1024) break;
+    }
+    sample += decoder.end();
+  } finally {
+    input.destroy();
+  }
+
+  if (sample.charCodeAt(0) === 0xFEFF) sample = sample.slice(1);
+  const counts = new Map(DELIMITER_CANDIDATES.map((delimiter) => [delimiter, 0]));
+  let inQuotes = false;
+  for (let index = 0; index < sample.length; index += 1) {
+    const character = sample[index];
+    if (character === '"') {
+      if (inQuotes && sample[index + 1] === '"') index += 1;
+      else inQuotes = !inQuotes;
+      continue;
+    }
+    if (!inQuotes && (character === '\r' || character === '\n')) break;
+    if (!inQuotes && counts.has(character)) counts.set(character, counts.get(character) + 1);
+  }
+
+  return DELIMITER_CANDIDATES.reduce((selected, candidate) => counts.get(candidate) > counts.get(selected) ? candidate : selected, ',');
+}
 
 export class CsvParseError extends Error {
-  constructor(message, rowNumber) {
+  constructor(message, rowNumber, code = 'INVALID_CSV') {
     super(message);
     this.name = 'CsvParseError';
     this.rowNumber = rowNumber;
+    this.code = code;
   }
 }
 
-export async function* parseCsvRows(filePath, { maxColumns = MAX_COLUMNS, maxFieldCharacters = MAX_FIELD_CHARACTERS } = {}) {
+export async function* parseCsvRows(filePath, { maxColumns = MAX_COLUMNS, maxFieldCharacters = MAX_FIELD_CHARACTERS, delimiter } = {}) {
+  const activeDelimiter = DELIMITER_CANDIDATES.includes(delimiter) ? delimiter : await detectCsvDelimiter(filePath);
   const input = createReadStream(filePath, { highWaterMark: 64 * 1024 });
   const decoder = new StringDecoder('utf8');
   let fields = [];
@@ -66,8 +101,8 @@ export async function* parseCsvRows(filePath, { maxColumns = MAX_COLUMNS, maxFie
       }
 
       if (afterQuote) {
-        if (character === ' ' || character === '\t') continue;
-        if (character !== ',' && character !== '\r' && character !== '\n') {
+        if (character === ' ' || (character === '\t' && activeDelimiter !== '\t')) continue;
+        if (character !== activeDelimiter && character !== '\r' && character !== '\n') {
           throw new CsvParseError('Unexpected character after a quoted field.', rowNumber);
         }
         afterQuote = false;
@@ -76,7 +111,7 @@ export async function* parseCsvRows(filePath, { maxColumns = MAX_COLUMNS, maxFie
       if (character === '"') {
         if (field.length !== 0) throw new CsvParseError('Quote inside an unquoted field.', rowNumber);
         inQuotes = true;
-      } else if (character === ',') {
+      } else if (character === activeDelimiter) {
         finishField();
       } else if (character === '\r' || character === '\n') {
         finishField();
@@ -111,7 +146,7 @@ export async function* parseCsvRows(filePath, { maxColumns = MAX_COLUMNS, maxFie
   }
 }
 
-export async function previewCsv(filePath, sampleLimit = 6) {
+export async function previewCsv(filePath, sampleLimit = 6, maxRows = MAX_CSV_DATA_ROWS) {
   let headers = null;
   let rowCount = 0;
   const sample = [];
@@ -122,6 +157,9 @@ export async function previewCsv(filePath, sampleLimit = 6) {
       continue;
     }
     rowCount += 1;
+    if (rowCount > maxRows) {
+      throw new CsvParseError(`CSV has more than ${maxRows.toLocaleString()} data rows. Split it into smaller files.`, rowCount + 1, 'ROW_LIMIT');
+    }
     if (sample.length < sampleLimit) sample.push(row);
   }
   if (!headers) throw new CsvParseError('The uploaded file is empty.', 1);

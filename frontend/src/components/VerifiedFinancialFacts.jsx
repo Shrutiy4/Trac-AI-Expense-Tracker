@@ -1,4 +1,5 @@
 import { formatCurrency } from '../utils/formatCurrency.js';
+import { formatInPreferredTimeZone } from '../utils/localDate.js';
 
 function SummaryCard({ period, data, currency }) {
   if (!data) return null;
@@ -30,6 +31,13 @@ export default function VerifiedFinancialFacts({ facts = [], unverifiedAnswer = 
         <h3 className="font-semibold">Category spending · {result.period?.currentMonth || 'current month'}</h3>
         {result.categories?.length ? <ul className="mt-3 divide-y divide-base-200">{result.categories.map((item) => <li key={item.category} className="flex justify-between gap-3 py-2"><span className="truncate">{item.category}</span><span className="text-right"><strong>{formatCurrency(item.currentMonth, result.currency)}</strong><span className="ml-2 text-xs text-base-content/55">previous {formatCurrency(item.previousMonth, result.currency)}</span></span></li>)}</ul> : <p className="mt-2 text-sm text-base-content/60">No category totals are available for these months.</p>}
       </section>;
+      if (name === 'get_top_expenses') return <section key={`${name}-${index}`} className="rounded-xl border border-base-300 bg-base-100 p-4">
+        <h3 className="font-semibold">Largest expenses · {result.period || 'current month'}</h3>
+        {result.expenses?.length ? <ul className="mt-3 divide-y divide-base-200">{result.expenses.map((expense, expenseIndex) => <li key={expense._id || `${expense.date}-${expenseIndex}`} className="flex items-center justify-between gap-4 py-2.5">
+          <div className="min-w-0"><p className="truncate text-sm font-medium">{expense.merchant || expense.title || 'Expense'}</p><p className="mt-0.5 text-xs text-base-content/50">{expense.category || 'Uncategorized'} · {formatInPreferredTimeZone(expense.date, { day: 'numeric', month: 'short' })}</p></div>
+          <span className="shrink-0 font-semibold tabular-nums">{formatCurrency(expense.amount, result.currency)}</span>
+        </li>)}</ul> : <p className="mt-2 text-sm text-base-content/60">No expenses are recorded for this month.</p>}
+      </section>;
       if (name === 'get_goal_progress') return <section key={`${name}-${index}`} className="rounded-xl border border-base-300 bg-base-100 p-4">
         <h3 className="font-semibold">Goal facts</h3>
         {result.goals?.length ? <ul className="mt-3 space-y-3">{result.goals.map((goal, goalIndex) => {
@@ -37,6 +45,7 @@ export default function VerifiedFinancialFacts({ facts = [], unverifiedAnswer = 
           return <li key={`${goal.title}-${goalIndex}`} className="rounded-lg bg-base-200 p-3">
             <div className="flex justify-between gap-3"><strong className="truncate">{goal.title}</strong><span>{goal.progressPercentage}%</span></div>
             <p className="mt-2 text-sm text-base-content/70">Saved {formatCurrency(goal.saved, goal.currency)} of {formatCurrency(goal.target, goal.currency)} · {formatCurrency(goal.remainingAmount, goal.currency)} remaining</p>
+            {goal.deadlineDate && <p className="text-sm text-base-content/70">Deadline: {goal.deadlineDate}</p>}
             <p className="text-sm text-base-content/70">Required monthly saving: {goal.requiredMonthlySaving === null ? 'Deadline passed' : formatCurrency(goal.requiredMonthlySaving, goal.currency)}</p>
             {scenario && <div className="mt-3 border-t border-base-300 pt-3 text-sm">
               <p className="font-semibold">Historical pace scenario · {scenario.horizonMonths} months</p>

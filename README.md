@@ -1,75 +1,83 @@
-# Trac personal finance tracker
+# Trac — Personal Finance, Clearly Explained
 
-Trac is an existing React/Vite + Express/Mongoose application being evolved as a modular monolith. This repository documents both the uploaded baseline and changes made to it; the app does not include live Account Aggregator or SMS integrations.
+![CI](https://github.com/M-Arsalan-S/Trac---AI-Expense-Tracker/actions/workflows/ci.yml/badge.svg)
 
-## Implemented in this working copy
+**Trac is a personal finance app for recording income and expenses, tracking goals, and understanding spending with backend-verified analytics and AI explanations.**
 
-- Account registration/login, short-lived access JWTs, rotated HttpOnly refresh cookies, logout, profile, password and currency preferences.
-- Owner-scoped expense and income CRUD, categories, context groups, goals, cursor pagination, idempotent create requests, and server-calculated summaries.
-- CSV preview, column mapping, validation, streaming parse, bounded writes, exact duplicate detection, likely-duplicate review, and row-level result reporting. Confirmed imports are Mongo-backed background jobs with frontend polling and owner-scoped history.
-- Receipt upload and OCR review using Mindee when configured. Upload returns promptly; a Mongo-backed worker records states, retries transient provider failures, and requires user confirmation before creating an expense.
-- Dashboard and analytics aggregation in MongoDB; AI answers simple totals deterministically and sends only bounded backend-derived facts to OpenRouter for explanations.
+**Live demo:** `https://your-deployed-demo.example.com` (not deployed yet)
 
-The receipt/CSV workers and queued files use local persistent storage in this version, so do not scale the API to multiple hosts without shared object storage and separately scaled workers. Sensitive endpoint rate limits use shared atomic Mongo counters. GitHub Actions runs backend tests with MongoDB, frontend lint, and a production build; automated deployment/CD, backups, external error tracking, and live AA/SMS adapters are not configured. Redis caching is intentionally not configured without a measured cache need.
+| Dashboard | Transactions | AI Assistant |
+| --- | --- | --- |
+| `docs/screenshots/dashboard.png` | `docs/screenshots/transactions.png` | `docs/screenshots/assistant.png` |
 
-## Architecture and learning guide
+## Features
 
-- [Initial archive audit](docs/INITIAL_AUDIT.md) shows what was actually present before implementation.
-- [Current architecture and status](docs/ARCHITECTURE_STATUS.md) separates uploaded CURRENT, IMPLEMENTED NOW, ARCHITECTURALLY READY, and FUTURE work, and explains models, indexes, and migrations.
-- [End-to-end flows and interview notes](docs/FEATURE_FLOWS_AND_INTERVIEW.md) trace major UI actions through Axios, routes, middleware, controllers, services, database/providers, and back to React, with tradeoffs and interview follow-ups.
-- [Database migration steps](backend/scripts/README.md) lists one-time, backup-required index and currency migrations.
-- [Single-host container deployment](docs/DEPLOYMENT.md) explains the Docker image, Compose services, persistent files, reverse-proxy boundary, and migration steps.
+- Account signup/login with short-lived access tokens and rotating HttpOnly refresh sessions.
+- Owner-scoped expense and income records, searchable cursor-paginated lists, and idempotent expense creation.
+- User categories, financial goals, weekly/monthly budgets, and dashboard attention states.
+- CSV preview, column mapping, normalized import, duplicate review, and saved asynchronous job results.
+- Receipt image upload, asynchronous OCR when Mindee is configured, review of extracted fields, and explicit confirmation before expense creation.
+- MongoDB-backed dashboard summaries and annual/category analytics.
+- AI questions answered from deterministic analytics or a backend-selected, allowlisted financial tool; Mistral explains bounded server-calculated facts and does not query MongoDB.
+- Responsive React interface with dashboard, transactions, income, goals, analytics, import, receipt review, settings, and AI assistant pages.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  U[User] --> R[React + Vite]
+  R -->|Axios + JWT| E[Express API]
+  E --> A[Auth and owner-scoped controllers]
+  A --> S[Services and validation]
+  S --> M[(MongoDB + Mongoose)]
+  R -->|CSV upload| C[CSV import job]
+  R -->|Receipt upload| O[Receipt OCR job]
+  C --> W[Background workers]
+  O --> W
+  W --> M
+  W --> X[Mindee OCR, when configured]
+  R -->|Question| I[AI intent selector]
+  I --> S
+  I --> L[OpenRouter / Mistral explanation]
+  S --> L
+  L --> R
+```
+
+Trac is a modular monolith: Express routes authenticate requests, controllers validate and coordinate work, services hold financial rules, and Mongoose accesses MongoDB. The LLM never receives database credentials, queries, or a user ID. `aiIntent.js` chooses from supported tools; the authenticated backend executes them and sends only bounded facts to Mistral for explanation. Exact totals use deterministic backend answers.
+
+Refresh tokens are stored as hashes and rotated on refresh. Reuse detection revokes the token family. CSV and receipt jobs persist their states in MongoDB; workers claim jobs with leases so retries and worker restarts do not depend on the browser staying open. CSV and receipt files currently use local disk storage.
+
+## Technology
+
+React, Vite, Axios, Tailwind/DaisyUI, Recharts, Node.js, Express 4, MongoDB, Mongoose 7, JWT, bcrypt, Multer, Mindee OCR (optional), OpenRouter/Mistral (optional), Node test runner, and GitHub Actions.
 
 ## Run locally
 
-Requirements: a supported Node.js release, npm, and MongoDB. Install dependencies separately:
+Requirements: Node.js 22+, npm, and a local MongoDB service. Copy `backend/.env.example` to `backend/.env` and set local MongoDB plus development-only secrets.
 
-```sh
-cd backend
-npm install
+```powershell
+npm ci --prefix backend
+npm ci --prefix frontend
+# Terminal 1
+npm run dev --prefix backend
+# Terminal 2
+npm run dev --prefix frontend
 ```
 
-Create `backend/.env` using [backend/.env.example](backend/.env.example), then start the API:
+Open the Vite URL (usually `http://localhost:5173`). Optional Mindee and OpenRouter keys enable their external services; without them, core manual entry, analytics, and deterministic AI answers remain available.
 
-```sh
-npm run dev
+## Tests and checks
+
+```powershell
+$env:MONGODB_TEST_URI = "mongodb://127.0.0.1:27017"
+npm test --prefix backend
+npm test --prefix frontend
+npm run lint --prefix frontend
+npm run build --prefix frontend
 ```
 
-In another terminal:
+CI runs backend tests against a temporary MongoDB service, frontend tests/lint/build, and a container build. The performance benchmark and browser signup-to-dashboard E2E are documented as follow-up work until their local database-backed run has been recorded.
 
-```sh
-cd frontend
-npm install
-npm run dev
-```
+## Deployment and operations
 
-The Vite app calls `http://localhost:5001/api` in development. For a single-host production-style container setup, follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). For a manual deployment, build the frontend with `npm run build` from `frontend/` and configure the API host, MongoDB, a JWT secret and independent `IDEMPOTENCY_SECRET` (each at least 32 characters), CORS origin, and persistent receipt/CSV job storage. The backend serves `frontend/dist` when `NODE_ENV=production`.
-
-`MINDEE_API_KEY` enables OCR; `OPENROUTER_API_KEY` enables explanatory AI responses. If either provider is absent, its feature reports that it is unavailable. Neither integration uses fake responses. `OPENROUTER_MODEL` can select a model. Never commit real secrets.
-
-## Important data and operation notes
-
-- Financial amounts are stored as currency amounts with a currency code. Changing a user's preferred currency affects new records; it does not convert history.
-- Income and Expense are separate collections because they have different validation and lifecycles. CSV normalizes both directions into a shared row shape before choosing a model.
-- The 15-minute access token stays in frontend module memory; page reloads restore it through the rotating HttpOnly refresh cookie. Logout revokes the refresh session, while any already-issued access token can remain valid for up to 15 minutes. Refresh-token replay detection revokes a family when a token from the last ten rotations is reused; older token hashes are not retained.
-- Account deletion sets a tombstone before cleanup, blocks new authenticated operations, cancels queued CSV imports, and returns `409` while a receipt or CSV worker is already processing. Retry deletion after active processing finishes; storage cleanup failures also leave the tombstone so deletion can be retried.
-- Exact fingerprints identify exact canonical matches. Cross-source near matches are surfaced for user review; they are not silently merged.
-- Goals track user-entered saved amounts. They are not a bank balance or verified savings account.
-- CSV import has a 10 MB file limit, 50,000 data-row limit, 200-column row limit, and 16,384-character field limit; it runs in a Mongo-backed worker in bounded batches. Its input file is kept on local persistent disk while processing; production multi-host deployment requires shared object storage and separately scaled workers. Split larger statements.
-- Receipt upload accepts JPEG, PNG, and WebP up to 5 MB. OCR suggestions are untrusted until the user reviews and confirms them.
-- MongoDB connection is required for the API to start. `/health/live` reports process liveness; `/health/ready` also checks MongoDB readiness.
-- Production security headers include a restrictive same-origin CSP and HSTS. If deployed behind a reverse proxy, set `TRUST_PROXY_HOPS` to the exact trusted proxy count; keep it `0` when Node receives client connections directly.
-- AA, SMS ingestion, forecasting, anomaly detection, distributed workers/object storage, Redis caching, and external observability are future work, not implemented integrations.
-
-## Verification
-
-Backend unit tests:
-
-```sh
-cd backend
-npm test
-```
-
-The unit suite covers goal calculations, CSV parsing/date/amount normalization, merchant normalization and category hints, image signatures, AI intent and deterministic answers, refresh-token rotation conflict handling, idempotency validation, income validation, and fingerprints. The opt-in Mongo-backed security test is skipped unless `MONGODB_TEST_URI` is set; it still needs to run in an environment with installed backend dependencies. A production frontend build and visual/runtime review also remain.
-
-The GitHub Actions workflow at `.github/workflows/ci.yml` installs both lockfiles, runs the backend unit suite, and builds the frontend for pushes and pull requests. It does not deploy the application.
+Review [deployment steps](docs/DEPLOYMENT.md), [API and data flows](docs/FEATURE_FLOWS_AND_INTERVIEW.md), and [current implementation status](docs/ARCHITECTURE_STATUS.md). AA and SMS connectors are not live integrations. Benchmark results are not published until the reproducible procedure in [docs/PERFORMANCE.md](docs/PERFORMANCE.md) has been run on a named machine.

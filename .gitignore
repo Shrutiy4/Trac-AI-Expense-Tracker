@@ -8,10 +8,12 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+/backend/.node_modules-archive-preserved/
 dist
 dist-ssr
 *.local
 /backend/uploads/
+uploads/
 
 # Editor directories and files
 .vscode/*

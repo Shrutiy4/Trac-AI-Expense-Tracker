@@ -42,19 +42,63 @@ test('deterministic monthly questions use backend facts without calling OpenRout
   assert.equal(factRequest[0], 'authenticated-user');
 });
 
-test('tool flow derives user identity from auth and rejects unsupported numeric claims', async () => {
+test('specific category totals use an owner-scoped deterministic aggregation without OpenRouter', async () => {
+  let providerCalls = 0;
+  let factRequest;
+  const handler = createAISuggestionsController({
+    getApiKey: () => 'test-only-key',
+    post: async () => { providerCalls += 1; },
+    getMonthlyFacts: async (...args) => {
+      factRequest = args;
+      return {
+        currency: 'INR',
+        period: { currentMonth: '2026-10', previousMonth: '2026-09' },
+        categorySpending: [{ category: 'Food', currentMonth: 325.5, previousMonth: 200, change: 125.5 }],
+      };
+    },
+  });
+  const res = responseHarness();
+  await handler(request('How much did I spend on food this month?'), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.answer, 'You recorded 325.50 INR in food expenses for 2026-10.');
+  assert.equal(res.body.answerVerified, true);
+  assert.equal(res.body.source, 'deterministic-analytics');
+  assert.equal(res.body.facts[0].name, 'get_category_spending');
+  assert.deepEqual(factRequest[0], 'authenticated-user');
+  assert.deepEqual(factRequest[2], { include: ['categories'], category: 'food' });
+  assert.equal(providerCalls, 0);
+});
+
+test('largest expenses for this month use the backend tool without calling OpenRouter', async () => {
+  let providerCalls = 0;
+  let toolRequest;
+  const result = { currency: 'INR', period: '2026-10', expenses: [{ title: 'Groceries', amount: 850, date: '2026-10-03' }] };
+  const handler = createAISuggestionsController({
+    getApiKey: () => 'test-only-key',
+    post: async () => { providerCalls += 1; },
+    runFinancialTool: async (...args) => { toolRequest = args; return result; },
+  });
+  const res = responseHarness();
+  await handler(request('What are my biggest expenses this month?'), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.answer, 'Here are the largest expenses recorded for this month.');
+  assert.equal(res.body.source, 'deterministic-analytics');
+  assert.equal(res.body.answerVerified, true);
+  assert.deepEqual(res.body.facts, [{ name: 'get_top_expenses', result }]);
+  assert.deepEqual(toolRequest, ['get_top_expenses', {}, 'authenticated-user']);
+  assert.equal(providerCalls, 0);
+});
+
+test('backend selects the financial tool; model numeric claims fall back to verified answer and facts', async () => {
   const calls = [];
   const toolExecutions = [];
-  const toolResponse = { choices: [{ message: { tool_calls: [{
-    id: 'call-monthly',
-    type: 'function',
-    function: { name: 'get_monthly_summary', arguments: '{}' },
-  }] } }] };
   const handler = createAISuggestionsController({
     getApiKey: () => 'test-only-key',
     post: async (url, body, config) => {
       calls.push({ url, body, config });
-      return { data: calls.length === 1 ? toolResponse : { choices: [{ message: { content: 'Your spending rose by 28% because of larger purchases.' } }], usage: { prompt_tokens: 120, completion_tokens: 20 } } };
+      return { data: { choices: [{ message: { content: 'Your spending rose by 28% because of larger purchases.' } }], usage: { prompt_tokens: 120, completion_tokens: 20 } } };
     },
     runFinancialTool: async (...args) => { toolExecutions.push(args); return { currency: 'INR', currentMonth: { expenses: 900 }, previousMonth: { expenses: 600 } }; },
   });
@@ -62,31 +106,76 @@ test('tool flow derives user identity from auth and rejects unsupported numeric 
   await handler(request('Why did my spending increase?', 'verified-owner-id'), res);
 
   assert.equal(res.statusCode, 200);
-  assert.equal(res.body.source, 'backend-tool-explanation');
-  assert.equal(res.body.answerVerified, false);
+  assert.equal(res.body.source, 'deterministic-fallback');
+  assert.equal(res.body.answerVerified, true);
   assert.equal(res.body.answer, verifiedFactsFallback());
   assert.deepEqual(toolExecutions, [['get_monthly_summary', {}, 'verified-owner-id']]);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 1);
   assert.equal(calls[0].url, 'https://openrouter.ai/api/v1/chat/completions');
   assert.equal(calls[0].config.timeout, 15_000);
   assert.equal(calls[0].config.headers.Authorization, 'Bearer test-only-key');
   assert.equal(calls[0].body.messages[1].content, JSON.stringify('Why did my spending increase?'));
-  assert.equal(calls[1].body.messages.at(-1).role, 'tool');
-  assert.deepEqual(JSON.parse(calls[1].body.messages.at(-1).content), { currency: 'INR', currentMonth: { expenses: 900 }, previousMonth: { expenses: 600 } });
+  assert.equal(calls[0].body.tools, undefined, 'provider tool calling is not used');
+  assert.deepEqual(JSON.parse(calls[0].body.messages.at(-1).content), { backendFacts: [{ name: 'get_monthly_summary', result: { currency: 'INR', currentMonth: { expenses: 900 }, previousMonth: { expenses: 600 } } }] });
 });
 
-test('malicious tool arguments are rejected before backend data access', async () => {
-  let toolCalls = 0;
+test('malicious model tool calls are ignored; only backend-selected tools run', async () => {
+  let toolArgs;
   const handler = createAISuggestionsController({
     getApiKey: () => 'test-only-key',
     post: async () => ({ data: { choices: [{ message: { tool_calls: [{ id: 'attack', function: { name: 'get_monthly_summary', arguments: '{"userId":"another-user"}' } }] } }] } }),
-    runFinancialTool: async () => { toolCalls += 1; },
+    runFinancialTool: async (...args) => { toolArgs = args; return { currency: 'INR', currentMonth: {}, previousMonth: {} }; },
   });
   const res = responseHarness();
   await handler(request('Why did my spending increase?'), res);
-  assert.equal(res.statusCode, 502);
-  assert.match(res.body.message, /unsupported financial data operation/i);
-  assert.equal(toolCalls, 0);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(toolArgs, ['get_monthly_summary', {}, 'authenticated-user']);
+  assert.equal(res.body.source, 'deterministic-fallback');
+});
+
+test('malformed model output falls back to backend facts', async () => {
+  const handler = createAISuggestionsController({
+    getApiKey: () => 'test-only-key',
+    post: async () => ({ data: { choices: [{ message: { content: { malformed: true } } }] } }),
+    runFinancialTool: async () => ({ currency: 'INR', period: { currentMonth: '2026-10' }, categories: [] }),
+  });
+  const res = responseHarness();
+  await handler(request('Why am I overspending?'), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.source, 'deterministic-fallback');
+});
+
+test('provider timeout returns a deterministic, backend-fact response for personal questions', async () => {
+  const handler = createAISuggestionsController({
+    getApiKey: () => 'test-only-key',
+    wait: async () => {},
+    post: async () => { throw Object.assign(new Error('simulated timeout'), { code: 'ECONNABORTED' }); },
+    runFinancialTool: async () => ({
+      currency: 'INR',
+      period: { currentMonth: '2026-10', previousMonth: '2026-09' },
+      currentMonth: { income: 1000, expenses: 250, netSavings: 750 },
+      previousMonth: { income: 800, expenses: 200, netSavings: 600 },
+    }),
+  });
+  const res = responseHarness();
+  await handler(request('Why did my spending increase this month?'), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.source, 'deterministic-fallback');
+  assert.equal(res.body.answerVerified, true);
+  assert.equal(res.body.facts[0].name, 'get_monthly_summary');
+});
+
+test('missing OpenRouter credentials still return deterministic backend facts for personal questions', async () => {
+  const handler = createAISuggestionsController({
+    getApiKey: () => '',
+    post: async () => assert.fail('provider must not be called without credentials'),
+    runFinancialTool: async () => ({ currency: 'INR', currentMonth: {}, previousMonth: {} }),
+  });
+  const res = responseHarness();
+  await handler(request('Why did my spending increase this month?'), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.source, 'deterministic-fallback');
+  assert.equal(res.body.facts[0].name, 'get_monthly_summary');
 });
 
 test('unsupported personal ranges are refused without provider calls or database facts', async () => {

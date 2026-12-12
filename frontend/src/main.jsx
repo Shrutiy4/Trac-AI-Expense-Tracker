@@ -5,7 +5,7 @@ import App from './App.jsx'
 import {BrowserRouter} from 'react-router'
 import { Toaster } from 'react-hot-toast'
 
-document.documentElement.setAttribute('data-theme', localStorage.getItem('theme') || 'autumn');
+document.documentElement.setAttribute('data-theme', localStorage.getItem('theme') || 'trac');
 // Remove legacy persisted access tokens from earlier app versions.
 localStorage.removeItem('token');
 

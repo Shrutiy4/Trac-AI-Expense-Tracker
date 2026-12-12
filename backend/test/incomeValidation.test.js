@@ -21,6 +21,12 @@ test('income payload trims text, applies source default, and rejects unsupported
   assert.match(validateIncomePayload({ title: 'x', amount: 1, currency: 'ZZZ' }).error, /supported currency/);
 });
 
+test('date-only manual income uses the authenticated client calendar timezone', () => {
+  const result = validateIncomePayload({ title: 'Salary', amount: 1000, date: '2026-10-09' }, { timeZone: 'Asia/Kolkata' });
+  assert.equal(result.fields.date.toISOString(), '2026-10-08T18:30:00.000Z');
+  assert.match(validateIncomePayload({ title: 'Salary', amount: 1000, date: '2026-02-30' }, { timeZone: 'Asia/Kolkata' }).error, /valid income date/);
+});
+
 test('partial updates validate only supplied fields and cannot be empty', () => {
   assert.deepEqual(validateIncomePayload({ notes: '  note ' }, { partial: true }).fields, { notes: 'note' });
   assert.deepEqual(validateIncomePayload({}, { partial: true }).fields, {});

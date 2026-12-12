@@ -6,9 +6,10 @@ const userSchema = new mongoose.Schema({
   username: { type: String, required: true, trim: true, lowercase: true, minlength: 3, maxlength: 40, match: /^[a-z0-9_]+$/ },
   email: { type: String, required: true, trim: true, lowercase: true, maxlength: 254 },
   password: { type: String, required: true, select: false },
-  theme: { type: String, default: 'autumn' },
+  theme: { type: String, default: 'trac' },
   notificationsEnabled: { type: Boolean, default: false },
   currency: { type: String, uppercase: true, enum: SUPPORTED_CURRENCIES, default: 'INR' },
+  timeZone: { type: String, trim: true, maxlength: 80, default: null },
   weeklyBudget: { 
     type: Number, 
     default: null, 

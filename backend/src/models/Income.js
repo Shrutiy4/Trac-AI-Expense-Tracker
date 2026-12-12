@@ -33,6 +33,8 @@ const incomeSchema = new mongoose.Schema(
 );
 
 incomeSchema.index({ user: 1, date: -1, _id: -1 });
+incomeSchema.index({ user: 1, needsReview: 1, date: -1, _id: -1 });
+incomeSchema.index({ user: 1, ingestionSource: 1, date: -1, _id: -1 });
 incomeSchema.index({ user: 1, currency: 1, date: -1, _id: -1 });
 incomeSchema.index({ user: 1, source: 1, date: -1, _id: -1 });
 incomeSchema.index({ user: 1, category: 1, date: -1, _id: -1 });

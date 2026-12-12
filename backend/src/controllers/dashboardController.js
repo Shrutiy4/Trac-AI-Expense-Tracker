@@ -5,6 +5,9 @@ import Goal from '../models/Goal.js'
 import { calculateGoal } from '../utils/goalCalculations.js'
 import { utcDashboardPeriods } from '../utils/utcDateRanges.js'
 import { logSafeError } from '../utils/safeLogger.js';
+import { mergeRecentTransactions } from '../services/recentTransactions.js';
+import { buildCategoryBreakdown, classifyBudget } from '../services/dashboardFacts.js';
+import { resolveBudgetCurrency } from '../utils/budgetCurrency.js';
 
 const sumIncome = async (userId, start, end, currency) => {
   const [row] = await Income.aggregate([
@@ -18,11 +21,11 @@ export const getSummary = async (req, res) => {
   try {
     const userId = req.user.id
     const now = new Date()
-    const { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth } = utcDashboardPeriods(now)
-    const userSettings = await User.findById(userId).select('currency').lean()
+    const { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth } = utcDashboardPeriods(now, req.timeZone)
+    const userSettings = await User.findById(userId).select('currency weeklyBudget weeklyBudgetCurrency monthlyBudget monthlyBudgetCurrency').lean()
     const currency = userSettings?.currency || 'INR'
 
-    const [expenseTotals, recentExpenses, topMerchants, todayIncome, weeklyIncome, monthlyIncome, activeGoals] = await Promise.all([
+    const [expenseTotals, recentExpenses, recentIncome, topMerchants, todayIncome, weeklyIncome, monthlyIncome, activeGoals, expensesNeedingReview, incomeNeedingReview] = await Promise.all([
       Expense.aggregate([
         { $match: { user: userId, currency, date: { $gte: new Date(Math.min(startOfWeek.getTime(), startOfMonth.getTime())), $lte: new Date(Math.max(endOfWeek.getTime(), endOfMonth.getTime())) } } },
         { $group: { _id: null,
@@ -32,6 +35,7 @@ export const getSummary = async (req, res) => {
         } },
       ]),
       Expense.find({ user: userId, currency }).sort({ date: -1, _id: -1 }).limit(5).lean(),
+      Income.find({ user: userId, currency }).sort({ date: -1, _id: -1 }).limit(5).lean(),
       Expense.aggregate([
         { $match: { user: userId, currency, date: { $gte: startOfMonth, $lte: endOfMonth }, normalizedMerchant: { $nin: ['', null] } } },
         { $group: { _id: '$normalizedMerchant', merchant: { $first: '$merchant' }, total: { $sum: '$amount' }, transactions: { $sum: 1 } } },
@@ -42,6 +46,8 @@ export const getSummary = async (req, res) => {
       sumIncome(userId, startOfWeek, endOfWeek, currency),
       sumIncome(userId, startOfMonth, endOfMonth, currency),
       Goal.find({ user: userId, status: 'ACTIVE' }).sort({ deadline: 1 }).limit(3).lean(),
+      Expense.countDocuments({ user: userId, needsReview: true }),
+      Income.countDocuments({ user: userId, needsReview: true }),
     ])
 
     const totals = expenseTotals[0] || {};
@@ -49,6 +55,8 @@ export const getSummary = async (req, res) => {
     const weeklySpent = Math.round(Number(totals.thisWeek || 0) * 100) / 100;
     const monthlySpent = Math.round(Number(totals.thisMonth || 0) * 100) / 100;
     const netSavings = Math.round((monthlyIncome - monthlySpent) * 100) / 100
+    const weeklyBudgetCurrency = resolveBudgetCurrency(userSettings?.weeklyBudget, userSettings?.weeklyBudgetCurrency, currency);
+    const monthlyBudgetCurrency = resolveBudgetCurrency(userSettings?.monthlyBudget, userSettings?.monthlyBudgetCurrency, currency);
 
     res.json({
       currency,
@@ -60,6 +68,11 @@ export const getSummary = async (req, res) => {
       thisMonthIncome: monthlyIncome,
       netSavings,
       savingsRate: monthlyIncome > 0 ? Math.round((netSavings / monthlyIncome) * 10000) / 100 : null,
+      budgetStatus: {
+        weekly: classifyBudget(weeklySpent, userSettings?.weeklyBudget, weeklyBudgetCurrency, currency),
+        monthly: classifyBudget(monthlySpent, userSettings?.monthlyBudget, monthlyBudgetCurrency, currency),
+      },
+      needsReviewCount: expensesNeedingReview + incomeNeedingReview,
       goalProgress: activeGoals.map((goal) => ({
         id: String(goal._id),
         title: goal.title,
@@ -70,12 +83,13 @@ export const getSummary = async (req, res) => {
         ...calculateGoal(goal.targetAmount, goal.savedAmount, goal.deadline),
       })),
       topMerchants: topMerchants.map((entry) => ({ ...entry, total: Math.round(Number(entry.total) * 100) / 100 })),
+      recentTransactions: mergeRecentTransactions(recentExpenses, recentIncome, currency),
       recent: recentExpenses.map(e => ({
         id: e._id,
         title: e.title,
         amount: e.amount,
         currency: e.currency || currency,
-        date: new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC' }).format(e.date),
+        date: new Intl.DateTimeFormat('en-GB', { timeZone: req.timeZone || 'UTC' }).format(e.date),
       })),
     })
   } catch (err) {
@@ -90,9 +104,9 @@ export const getCategoryBreakdown = async (req, res) => {
   try {
     const userId = req.user.id
 
-    const { startOfMonth, endOfMonth } = utcDashboardPeriods(new Date())
+    const { startOfMonth, endOfMonth } = utcDashboardPeriods(new Date(), req.timeZone)
 
-    const breakdown = await Expense.aggregate([
+    const rows = await Expense.aggregate([
       {
         $match: {
           user: userId,
@@ -116,7 +130,7 @@ export const getCategoryBreakdown = async (req, res) => {
       { $sort: { value: -1 } }
     ])
 
-    res.json(breakdown)
+    res.json(buildCategoryBreakdown(rows))
   } catch (err) {
     logSafeError('dashboard_category_breakdown_failed', err, req.requestId)
     res.status(500).json({ message: 'Failed to fetch category breakdown' })

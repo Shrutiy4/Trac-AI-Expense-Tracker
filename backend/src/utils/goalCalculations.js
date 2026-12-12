@@ -1,3 +1,5 @@
+import { parseCalendarDateBound } from './utcDateRanges.js';
+
 const AVERAGE_MONTH_MS = (365.2425 / 12) * 24 * 60 * 60 * 1000;
 
 export function roundMoney(value) {
@@ -35,7 +37,7 @@ export function calculateGoal(targetAmount, savedAmount, deadline, now = new Dat
   };
 }
 
-export function validateGoalPayload(body, { partial = false, now = new Date() } = {}) {
+export function validateGoalPayload(body, { partial = false, now = new Date(), timeZone = 'UTC' } = {}) {
   const fields = {};
   if (!partial || body.title !== undefined) {
     if (typeof body.title !== 'string' || !body.title.trim() || body.title.trim().length > 100) return { error: 'Goal name is required and must be 100 characters or fewer.' };
@@ -53,10 +55,8 @@ export function validateGoalPayload(body, { partial = false, now = new Date() } 
   }
   if (!partial || body.deadline !== undefined) {
     const dateOnly = typeof body.deadline === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.deadline);
-    const deadline = new Date(body.deadline);
-    if (dateOnly && Number.isFinite(deadline.getTime()) && deadline.toISOString().slice(0, 10) !== body.deadline) return { error: 'Choose a valid future deadline.' };
-    if (dateOnly && Number.isFinite(deadline.getTime())) deadline.setUTCHours(23, 59, 59, 999);
-    if (Number.isNaN(deadline.getTime()) || deadline <= now) return { error: 'Choose a valid future deadline.' };
+    const deadline = dateOnly ? parseCalendarDateBound(body.deadline, 'end', timeZone) : new Date(body.deadline);
+    if (!deadline || Number.isNaN(deadline.getTime()) || deadline <= now) return { error: 'Choose a valid future deadline.' };
     fields.deadline = deadline;
   }
   if (fields.targetAmount !== undefined && fields.savedAmount !== undefined && fields.savedAmount > fields.targetAmount) {
@@ -67,4 +67,17 @@ export function validateGoalPayload(body, { partial = false, now = new Date() } 
     fields.notes = body.notes.trim();
   }
   return { fields };
+}
+
+export function validateGoalContribution(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Provide a contribution amount and the current saved amount.' };
+  const hasAmount = (value) => typeof value === 'number' && Number.isFinite(value) || typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value));
+  if (!hasAmount(body.amount) || !hasAmount(body.expectedSavedAmount)) return { error: 'Provide a contribution amount and the current saved amount.' };
+  const amount = Number(body.amount);
+  const expectedSavedAmount = Number(body.expectedSavedAmount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 100_000_000) return { error: 'Contribution must be greater than zero and no greater than 100,000,000.' };
+  if (!Number.isFinite(expectedSavedAmount) || expectedSavedAmount < 0 || expectedSavedAmount > 100_000_000) return { error: 'Current saved amount is invalid. Reload this goal and try again.' };
+  const roundedAmount = roundMoney(amount);
+  if (roundedAmount <= 0) return { error: 'Contribution must be at least 0.01.' };
+  return { fields: { amount: roundedAmount, expectedSavedAmount: roundMoney(expectedSavedAmount) } };
 }

@@ -12,10 +12,11 @@ import { unlink } from 'node:fs/promises';
 import { SUPPORTED_CURRENCIES } from '../utils/currencies.js';
 import { getBudgetCurrencyUpdates, resolveBudgetCurrency } from '../utils/budgetCurrency.js';
 import { logSafeError } from '../utils/safeLogger.js';
+import { isValidTimeZone, resolveTimeZone } from '../utils/utcDateRanges.js';
 
 // Theme
 export const updateTheme = async (req, res) => {
-  const allowed = ['autumn', 'halloween', 'light', 'dark', 'cupcake', 'corporate', 'business'];
+  const allowed = ['trac', 'autumn', 'halloween', 'light', 'dark', 'cupcake', 'corporate', 'business'];
   if (!allowed.includes(req.body?.theme)) return res.status(400).json({ message: 'Choose a supported theme.' });
   try {
     const user = await User.findByIdAndUpdate(req.user.id, { $set: { theme: req.body.theme } }, { new: true });
@@ -32,6 +33,19 @@ export const updateNotification = async (req, res) => {
     if (!user) return res.status(404).json({ message: 'User not found.' });
     res.json({ message: 'Notifications setting updated', enabled: user.notificationsEnabled });
   } catch { res.status(500).json({ message: 'Notification setting could not be updated.' }); }
+};
+
+export const updateTimeZone = async (req, res) => {
+  const timeZone = req.body?.timeZone;
+  if (!isValidTimeZone(timeZone)) return res.status(400).json({ message: 'Choose a valid IANA time zone.' });
+  try {
+    const user = await User.findByIdAndUpdate(req.user.id, { $set: { timeZone } }, { new: true, runValidators: true }).select('timeZone');
+    if (!user) return res.status(404).json({ message: 'User not found.' });
+    res.json({ message: 'Reporting time zone updated.', timeZone: resolveTimeZone(user.timeZone) });
+  } catch (error) {
+    logSafeError('timezone_update_failed', error, req.requestId);
+    res.status(500).json({ message: 'Time zone preference could not be updated.' });
+  }
 };
 
 // Get user's currency
@@ -134,9 +148,9 @@ export const verifyOldPassword = async (req, res) => {
 
 export const getProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select('username email theme');
+    const user = await User.findById(req.user.id).select('username email theme notificationsEnabled currency timeZone');
     if (!user) return res.status(404).json({ message: "User not found" });
-    res.json(user);
+    res.json({ ...user.toObject(), timeZone: user.timeZone || req.timeZone });
   } catch (err) {
     res.status(500).json({ message: "Server error" });
   }

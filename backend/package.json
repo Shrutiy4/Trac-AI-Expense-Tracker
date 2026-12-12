@@ -7,28 +7,35 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "test": "node --test",
+    "test:coverage": "node --experimental-test-coverage --test-coverage-lines=10 --test-coverage-functions=10 --test-coverage-branches=5 --test",
+    "benchmark": "node scripts/run-benchmark.js",
     "migrate:category-index": "node scripts/migrate-category-index.js",
     "migrate:expense-currency": "node scripts/migrate-expense-currency.js",
     "migrate:user-identities": "node scripts/migrate-user-identities.js",
     "migrate:group-index": "node scripts/migrate-group-index.js",
     "migrate:goal-currency": "node scripts/migrate-goal-currency.js",
     "migrate:income-indexes": "node scripts/migrate-income-indexes.js",
-    "migrate:expense-indexes": "node scripts/migrate-expense-indexes.js"
+    "migrate:expense-indexes": "node scripts/migrate-expense-indexes.js",
+    "migrate:ingestion-source-indexes": "node scripts/migrate-ingestion-source-indexes.js",
+    "migrate:attention-indexes": "node scripts/migrate-attention-indexes.js",
+    "migrate:schema-indexes": "node scripts/migrate-schema-indexes.js"
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "type": "module",
   "dependencies": {
     "axios": "^1.11.0",
     "bcryptjs": "^3.0.2",
     "cors": "^2.8.5",
     "dotenv": "^16.0.0",
-    "expensetracker": "file:..",
     "express": "^4.18.2",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^7.0.0",
     "multer": "^2.0.2",
     "nodemon": "^3.1.10"
+  },
+  "devDependencies": {
+    "autocannon": "^8.0.0"
   }
 }

@@ -1,3 +1,62 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  html { background: hsl(var(--b2)); }
+  :root[data-theme="trac"] {
+    color-scheme: dark;
+    --chart-grid: #242A31;
+    --chart-label: #8F9894;
+    --chart-tooltip-bg: #151A20;
+    --chart-tooltip-border: #242A31;
+    --chart-tooltip-text: #F4F7F2;
+    --chart-income: #65E6A3;
+    --chart-expense: #FF6B6B;
+    --chart-net: #B6FF3B;
+    --chart-category-1: #B6FF3B;
+    --chart-category-2: #65E6A3;
+    --chart-category-3: #7BCB2B;
+    --chart-category-4: #76B7A2;
+    --chart-category-5: #F5B942;
+    --chart-category-6: #8F9894;
+    --chart-category-7: #5C8D6E;
+    --chart-category-8: #A6C76B;
+  }
+  :root[data-theme="autumn"] {
+    color-scheme: light;
+    --chart-grid: #E2E7DE;
+    --chart-label: #596253;
+    --chart-tooltip-bg: #FFFFFF;
+    --chart-tooltip-border: #D6DDD1;
+    --chart-tooltip-text: #20271E;
+    --chart-income: #207A4C;
+    --chart-expense: #B42318;
+    --chart-net: #4F6F1C;
+    --chart-category-1: #4F6F1C;
+    --chart-category-2: #207A4C;
+    --chart-category-3: #7A5B00;
+    --chart-category-4: #2874A6;
+    --chart-category-5: #A33D28;
+    --chart-category-6: #5F6368;
+    --chart-category-7: #6C4A82;
+    --chart-category-8: #3A6B69;
+  }
+  body {
+    min-width: 0;
+    background: hsl(var(--b2));
+    color: hsl(var(--bc));
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-feature-settings: "ss01" on, "cv11" on;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select, textarea { font: inherit; }
+  :focus-visible { outline: 2px solid #B6FF3B; outline-offset: 2px; }
+  ::selection { background: #B6FF3B; color: #101419; }
+}
+
+@layer components {
+  .trac-panel { @apply rounded-2xl border border-base-300 bg-base-100; }
+  .trac-eyebrow { @apply text-xs font-semibold uppercase tracking-[0.16em] text-base-content/50; }
+  .trac-muted { @apply text-sm text-base-content/60; }
+}

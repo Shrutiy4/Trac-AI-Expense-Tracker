@@ -10,6 +10,8 @@ const api = axios.create({
 let refreshPromise = null;
 
 api.interceptors.request.use((config) => {
+  try { config.headers['X-Timezone'] = localStorage.getItem('timeZone') || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; }
+  catch { config.headers['X-Timezone'] = 'UTC'; }
   const token = getAccessToken()
   if (token) {
     config.headers.Authorization = `Bearer ${token}`

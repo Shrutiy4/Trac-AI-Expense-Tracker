@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateGoal, validateGoalPayload } from '../src/utils/goalCalculations.js';
+import { calculateGoal, validateGoalContribution, validateGoalPayload } from '../src/utils/goalCalculations.js';
 
 test('goal calculations match the laptop example from a fixed eight-month horizon', () => {
   const now = new Date('2026-01-01T00:00:00.000Z');
@@ -36,4 +36,11 @@ test('date-only goal deadlines include the selected day and allow today', () => 
   assert.equal(calculateGoal(100, 0, new Date('2026-01-01T00:00:00.000Z'), now).isOverdue, false);
   assert.match(validateGoalPayload({ title: 'Past goal', targetAmount: 100, savedAmount: 0, deadline: '2025-12-31' }, { now }).error, /future deadline/);
   assert.match(validateGoalPayload({ title: 'Invalid date', targetAmount: 100, savedAmount: 0, deadline: '2026-02-30' }, { now }).error, /valid future deadline/);
+});
+
+test('goal contributions require a positive cent-rounded amount and a valid expected balance', () => {
+  assert.deepEqual(validateGoalContribution({ amount: '25.678', expectedSavedAmount: '30' }).fields, { amount: 25.68, expectedSavedAmount: 30 });
+  assert.match(validateGoalContribution({ amount: 0.001, expectedSavedAmount: 0 }).error, /at least 0.01/);
+  assert.match(validateGoalContribution({ amount: 0, expectedSavedAmount: 0 }).error, /greater than zero/);
+  assert.match(validateGoalContribution({ amount: 10, expectedSavedAmount: -1 }).error, /Current saved amount is invalid/);
 });

@@ -1,13 +1,58 @@
-export function parseCsvAmount(value) {
+function validGroupedInteger(value, separator) {
+  const escaped = separator === '.' ? '\\.' : ',';
+  return new RegExp(`^(?:\\d+|\\d{1,3}(?:${escaped}\\d{3})+|\\d{1,2}(?:${escaped}\\d{2})+${escaped}\\d{3})$`).test(value);
+}
+
+export function parseCsvAmount(value, format = 'AUTO') {
   let text = String(value ?? '').trim();
   if (!text) return null;
   const parenthesized = /^\(.*\)$/.test(text);
-  text = text.replace(/\b(?:INR|USD|EUR|GBP|CR|DR)\b/gi, '').replace(/[₹$€£,\s]/g, '').replace(/[()]/g, '');
-  if (text.endsWith('-')) text = `-${text.slice(0, -1)}`;
-  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text)) return null;
-  const amount = Number(text);
+  const hasCreditDebitMarker = /\b(?:CR|DR)\b/i.test(text);
+  text = text.replace(/\b(?:INR|USD|EUR|GBP|CR|DR)\b/gi, '').replace(/[₹$€£\s()]/g, '');
+  let negative = parenthesized;
+  if (text.endsWith('-')) { negative = true; text = text.slice(0, -1); }
+  if (text.startsWith('-') || text.startsWith('+')) {
+    if (text.startsWith('-')) negative = true;
+    text = text.slice(1);
+  }
+  if (/^[.,]\d/.test(text)) text = `0${text}`;
+  if (!/^\d+(?:[.,]\d+)*$/.test(text) || !['AUTO', 'DECIMAL_DOT', 'DECIMAL_COMMA'].includes(format)) return null;
+
+  const comma = text.lastIndexOf(',');
+  const dot = text.lastIndexOf('.');
+  let normalized = text;
+  if (comma >= 0 && dot >= 0) {
+    const decimalSeparator = comma > dot ? ',' : '.';
+    const groupingSeparator = decimalSeparator === ',' ? '.' : ',';
+    if (format === 'DECIMAL_DOT' && decimalSeparator !== '.') return null;
+    if (format === 'DECIMAL_COMMA' && decimalSeparator !== ',') return null;
+    const pieces = text.split(decimalSeparator);
+    if (pieces.length !== 2 || !/^\d{1,3}$/.test(pieces[1])) return null;
+    if (!validGroupedInteger(pieces[0], groupingSeparator)) return null;
+    normalized = `${pieces[0].replaceAll(groupingSeparator, '')}.${pieces[1]}`;
+  } else if (comma >= 0 || dot >= 0) {
+    const separator = comma >= 0 ? ',' : '.';
+    const count = [...text].filter((character) => character === separator).length;
+    const decimalSelected = format === 'AUTO' || (format === 'DECIMAL_DOT' && separator === '.') || (format === 'DECIMAL_COMMA' && separator === ',');
+    if (count > 1) {
+      if (!validGroupedInteger(text, separator) || (decimalSelected && format !== 'AUTO')) return null;
+      normalized = text.replaceAll(separator, '');
+    } else {
+      const [integer, fraction] = text.split(separator);
+      const validDecimal = decimalSelected && /^\d{1,3}$/.test(fraction) && /^\d+$/.test(integer);
+      const validGrouping = !decimalSelected && validGroupedInteger(text, separator);
+      if (format === 'AUTO' && hasCreditDebitMarker && validGroupedInteger(text, separator) && fraction?.length === 3) normalized = text.replace(separator, '');
+      else if (format === 'AUTO' && validGroupedInteger(text, separator) && fraction?.length === 3) return null;
+      else if (validDecimal) normalized = `${integer}.${fraction}`;
+      else if (validGrouping) normalized = text.replace(separator, '');
+      else return null;
+    }
+  }
+  if (!/^\d+(?:\.\d+)?$/.test(normalized)) return null;
+  const unsignedAmount = Number(normalized);
+  const amount = negative ? -unsignedAmount : unsignedAmount;
   if (!Number.isFinite(amount)) return null;
-  return parenthesized ? -Math.abs(amount) : amount;
+  return amount;
 }
 
 export function parseCsvDate(value, format = 'DMY') {

@@ -2,6 +2,7 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import dotenv from 'dotenv';
+import { resolveTimeZone } from '../utils/utcDateRanges.js';
 
 dotenv.config();
 
@@ -31,6 +32,7 @@ const authMiddleware = async (req, res, next) => {
     const isAccountDeletionRetry = req.method === 'DELETE' && req.baseUrl === '/api/user' && req.path === '/delete';
     if (user.deletionRequestedAt && !isAccountDeletionRetry) return res.status(410).json({ message: 'This account is being deleted.' });
     req.user = { id: user._id };
+    req.timeZone = resolveTimeZone(user.timeZone || req.get('X-Timezone'));
     next();
   } catch {
     return res.status(503).json({ message: 'Authentication service is temporarily unavailable.' });

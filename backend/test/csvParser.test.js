@@ -47,3 +47,15 @@ test('CSV parser rejects oversized fields and reports the row', async () => {
     await assert.rejects(async () => { for await (const _row of parseCsvRows(filePath)) { /* consume */ } }, (error) => error instanceof CsvParseError && error.rowNumber === 2 && /character limit/.test(error.message));
   });
 });
+
+test('CSV preview stops as soon as the configured streaming row limit is exceeded', async () => {
+  await withCsv('date,description,amount\n2026-01-01,Cafe,10\n2026-01-02,Market,20\n2026-01-03,Transit,5\n', async (filePath) => {
+    await assert.rejects(
+      previewCsv(filePath, 6, 1),
+      (error) => error instanceof CsvParseError
+        && error.code === 'ROW_LIMIT'
+        && error.rowNumber === 3
+        && /more than 1 data rows/.test(error.message),
+    );
+  });
+});

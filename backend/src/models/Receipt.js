@@ -7,12 +7,13 @@ const receiptSchema = new mongoose.Schema({
   mimeType: { type: String, enum: ['image/jpeg', 'image/png', 'image/webp'], required: true },
   filePath: { type: String, required: true, select: false },
   fileSize: { type: Number, required: true, min: 1, max: 5 * 1024 * 1024 },
-  status: { type: String, enum: ['UPLOADED', 'PROCESSING', 'PROCESSED', 'FAILED', 'DELETING'], default: 'UPLOADED', required: true },
+  status: { type: String, enum: ['UPLOADED', 'PROCESSING', 'PROCESSED', 'FAILED', 'DELETING', 'DELETE_FAILED'], default: 'UPLOADED', required: true },
   attempts: { type: Number, default: 0 },
   processingToken: { type: String, default: null, select: false },
   nextAttemptAt: { type: Date, default: Date.now },
   processingStartedAt: { type: Date, default: null },
   lastError: { type: String, maxlength: 300, default: '' },
+  deletionError: { type: String, maxlength: 200, default: '' },
   extracted: {
     title: { type: String, maxlength: 120, default: '' },
     amount: { type: Number, min: 0, default: null },
@@ -26,6 +27,7 @@ const receiptSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 receiptSchema.index({ user: 1, createdAt: -1, _id: -1 });
+receiptSchema.index({ user: 1, status: 1, confirmedExpense: 1 });
 receiptSchema.index({ status: 1, nextAttemptAt: 1, createdAt: 1 });
 
 export default mongoose.model('Receipt', receiptSchema);

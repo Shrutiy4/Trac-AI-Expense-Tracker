@@ -7,13 +7,12 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "test": "node --test src/utils/localDate.test.js",
+    "test": "node --test src/utils/localDate.test.js src/utils/transactionDateRange.test.js src/utils/transactionGrouping.test.js src/utils/manualExpensePayload.test.js src/utils/latestRequest.test.js src/utils/statusStream.test.js src/hooks/syncNativeDialog.test.js",
     "preview": "vite preview"
   },
   "dependencies": {
     "axios": "^1.10.0",
     "dotenv": "^17.2.0",
-    "expensetracker": "file:..",
     "form-data": "^4.0.4",
     "lucide-react": "^0.525.0",
     "react": "^19.1.0",

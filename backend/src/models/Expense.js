@@ -26,6 +26,7 @@ const expenseSchema = new mongoose.Schema({
   requestHash: { type: String, select: false },
   needsReview: { type: Boolean, default: false },
   paymentMethod: { type: String }, // e.g., "Credit Card", "Cash"
+  notes: { type: String, trim: true, maxlength: 500, default: '' },
   inputMode: {
     type: String,
     enum: INPUT_MODES,
@@ -38,6 +39,8 @@ expenseSchema.index({ user: 1, normalizedMerchant: 1, date: -1 });
 expenseSchema.index({ user: 1, normalizedMerchant: 1, amount: 1, date: -1 });
 expenseSchema.index({ user: 1, externalReference: 1, date: -1 });
 expenseSchema.index({ user: 1, date: -1, _id: -1 });
+expenseSchema.index({ user: 1, needsReview: 1, date: -1, _id: -1 });
+expenseSchema.index({ user: 1, ingestionSource: 1, date: -1, _id: -1 });
 expenseSchema.index({ user: 1, currency: 1, date: -1, _id: -1 });
 expenseSchema.index({ user: 1, category: 1, date: -1, _id: -1 });
 expenseSchema.index({ user: 1, dedupFingerprint: 1 }, { unique: true, partialFilterExpression: { dedupFingerprint: { $type: 'string' } } });
