@@ -18,7 +18,7 @@ async function claimJob() {
   return CsvImport.findOneAndUpdate({ $or: [
     { status: 'QUEUED', $or: [{ nextAttemptAt: { $lte: now } }, { nextAttemptAt: null }, { nextAttemptAt: { $exists: false } }] },
     { status: 'PROCESSING', processingStartedAt: { $lt: new Date(now.getTime() - STALE_LOCK_MS) } },
-  ] }, { $set: { status: 'PROCESSING', processingStartedAt: now, lockToken, lastError: '' }, $inc: { attempts: 1 } }, { new: true, sort: { createdAt: 1 } }).select('+filePath +mapping +lockToken');
+  ] }, { $set: { status: 'PROCESSING', processingStartedAt: now, lockToken, lastError: '' }, $inc: { attempts: 1 } }, { returnDocument: 'after', sort: { createdAt: 1 } }).select('+filePath +mapping +lockToken');
 }
 
 async function processJob(job, runImport) {

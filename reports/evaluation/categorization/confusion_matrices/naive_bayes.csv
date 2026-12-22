@@ -1,0 +1,12 @@
+actual,EMI,Education,Entertainment,Food,Groceries,Healthcare,Other,Rent,Shopping,Transport,Utilities
+EMI,12,0,0,0,0,0,0,0,0,0,0
+Education,0,12,0,0,0,0,0,0,0,0,0
+Entertainment,9,0,0,0,0,0,0,3,0,0,0
+Food,18,0,0,0,0,0,0,6,0,0,0
+Groceries,9,0,0,0,0,0,0,3,0,0,0
+Healthcare,9,0,0,0,0,0,0,3,0,0,0
+Other,0,0,0,0,0,0,12,12,0,0,0
+Rent,0,0,0,0,0,0,0,12,0,0,0
+Shopping,9,0,0,0,0,0,0,3,0,0,0
+Transport,9,0,0,0,0,0,0,3,0,0,0
+Utilities,9,0,0,0,0,0,0,3,0,0,0

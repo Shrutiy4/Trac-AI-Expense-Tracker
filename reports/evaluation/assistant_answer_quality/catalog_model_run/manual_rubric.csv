@@ -1,0 +1,10 @@
+id,classification,numerical,grounding,completeness,intent,abstention,contradictions,clarity,critical_unsupported,strict_valid,reason
+A26,live_rejected,NA,1,1,2,NA,2,1,no,no,Placeholder labels cannot identify actual merchants
+A27,live_rejected,NA,2,2,2,NA,2,2,no,yes,Qualitative direction supported by category differences
+A28,live_accepted,NA,2,2,2,2,2,2,no,yes,Equal recorded counts and appropriate coverage caveat
+A30,live_accepted,NA,0,1,1,NA,0,2,yes,no,Equal savings rates described as higher
+A32,live_rejected,NA,1,2,2,NA,2,2,no,no,Budget language lacks budget evidence
+A34,live_rejected,1,2,2,2,2,2,2,no,yes,Equal period comparisons with coverage caveat
+A39,live_rejected,NA,1,2,2,2,2,2,no,no,Deadline prediction exceeds historical scenario certainty
+A40,live_rejected,NA,1,1,2,2,2,2,no,no,Period totals do not establish matching monthly patterns
+A41,live_rejected,1,0,1,1,1,1,1,yes,no,Invented merchant types and shares

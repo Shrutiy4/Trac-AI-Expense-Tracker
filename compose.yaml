@@ -37,6 +37,9 @@ services:
       TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
       RECEIPT_STORAGE_PATH: /app/backend/uploads/receipts
       MINDEE_API_KEY: ${MINDEE_API_KEY:-}
+      AI_PROVIDER: ${AI_PROVIDER:-openrouter}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-mistralai/mistral-7b-instruct-v0.3}
     ports:

@@ -8,9 +8,11 @@ import {
   getTransactionTotals,
 } from "../controllers/analyticsController.js";
 import authMiddleware from "../middleware/authMiddleware.js";
+import { getConsumptionInsights } from '../controllers/consumptionAnalyticsController.js';
 
 const router = express.Router();
 
+router.get('/consumption', authMiddleware, getConsumptionInsights);
 router.get('/annual-cash-flow', authMiddleware, getAnnualCashFlow);
 router.get('/transaction-totals', authMiddleware, getTransactionTotals);
 router.get('/category-comparison', authMiddleware, getCategoryComparison);

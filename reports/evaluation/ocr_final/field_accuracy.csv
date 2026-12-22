@@ -1,0 +1,8 @@
+field,correct,eligible,accuracy,status
+merchant,,,,blocked_no_labelled_receipts
+total,,,,blocked_no_labelled_receipts
+date,,,,blocked_no_labelled_receipts
+currency,,,,blocked_no_labelled_receipts
+subtotal,,,,blocked_no_labelled_receipts
+tax,,,,blocked_no_labelled_receipts
+complete_receipt,,,,blocked_no_labelled_receipts

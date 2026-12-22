@@ -6,7 +6,7 @@ async function incrementSharedBucket(bucketId, resetAt, expiresAt) {
     return await RateLimitBucket.findOneAndUpdate(
       { _id: bucketId },
       { $inc: { count: 1 }, $setOnInsert: { resetAt, expiresAt } },
-      { new: true, upsert: true, lean: true },
+      { returnDocument: 'after', upsert: true, lean: true },
     );
   } catch (error) {
     // Concurrent first requests can race to insert the same deterministic _id.
@@ -15,7 +15,7 @@ async function incrementSharedBucket(bucketId, resetAt, expiresAt) {
     const bucket = await RateLimitBucket.findOneAndUpdate(
       { _id: bucketId },
       { $inc: { count: 1 } },
-      { new: true, lean: true },
+      { returnDocument: 'after', lean: true },
     );
     if (bucket) return bucket;
     throw error;

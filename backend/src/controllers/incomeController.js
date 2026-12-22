@@ -111,7 +111,7 @@ export async function markIncomeReviewed(req, res) {
     const income = await Income.findOneAndUpdate(
       { _id: req.params.id, user },
       { $set: { needsReview: false } },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean();
     if (!income) return res.status(404).json({ message: 'Income record not found.' });
     res.json({ income, reviewed: true });
@@ -187,7 +187,7 @@ export async function updateIncome(req, res) {
     if (fields.merchant !== undefined || fields.title !== undefined) fields.merchant = normalized.merchant || fields.merchant || current.merchant;
     fields.normalizedMerchant = normalized.normalizedMerchant;
     fields.dedupFingerprint = normalized.fingerprint;
-    const income = await Income.findOneAndUpdate({ _id: req.params.id, user }, { $set: fields }, { new: true, runValidators: true }).lean();
+    const income = await Income.findOneAndUpdate({ _id: req.params.id, user }, { $set: fields }, { returnDocument: 'after', runValidators: true }).lean();
     if (!income) return res.status(404).json({ message: 'Income record not found.' });
     res.json({ income });
   } catch (err) {

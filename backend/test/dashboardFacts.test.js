@@ -26,4 +26,7 @@ test('category breakdown returns backend total and per-category percentage with 
       { name: 'Uncategorized', value: 0.01, sharePercent: 0.01 },
     ],
   });
+  assert.deepEqual(buildCategoryBreakdown([{ name: 'Food', value: 12 }]).categories, [
+    { name: 'Food', value: 12, sharePercent: 100 },
+  ]);
 });

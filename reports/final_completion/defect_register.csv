@@ -1,0 +1,7 @@
+id,priority,issue,action,status
+D01,P1,Live comparison incorrectly described equal savings rates as higher,Route direct income expense comparison to deterministic facts,Fixed and targeted tests passed
+D02,P2,Compose omitted Groq provider settings,Pass provider model and key through configuration,Fixed and Compose startup verified
+D03,P2,Relative recurrence fixture overlapped fixed dates,Separate recurrence fixture account,Fixed and integration test passed
+D04,P1,Qualitative model claims can contradict facts outside deterministic comparison,Require further evaluation of grounded response generation,Open
+D05,P2,No labelled real receipt data,Collect consented independently labelled examples,Blocked
+D06,P2,No independent notification usefulness labels,Collect user feedback and evaluate policy,Open

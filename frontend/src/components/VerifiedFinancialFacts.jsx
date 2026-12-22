@@ -23,6 +23,19 @@ export default function VerifiedFinancialFacts({ facts = [], unverifiedAnswer = 
     <h3 className="font-semibold text-base-content">Verified figures from your records</h3>
     {unverifiedAnswer && <div role="status" className="alert alert-warning"><span>The AI explanation included a number that could not be verified, so it was replaced. These figures come directly from backend calculations.</span></div>}
     {facts.map(({ name, result }, index) => {
+      if (name === 'get_consumption_insights') return <section key={`${name}-${index}`} className="rounded-xl border border-base-300 bg-base-100 p-4">
+        <h3 className="font-semibold">Consumption insights</h3>
+        <p className="mt-1 text-xs text-base-content/60">{result.period.start} to {result.period.end} · {result.period.currency} · {result.period.timeZone}</p>
+        <p className="text-xs text-base-content/60">Compared with {result.period.comparison.start} to {result.period.comparison.end}</p>
+        <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+          <div><dt>Recorded spending</dt><dd className="font-semibold">{formatCurrency(result.totals.amount, result.period.currency)}</dd></div>
+          <div><dt>Small purchases</dt><dd className="font-semibold">{formatCurrency(result.smallSpending.totalAmount, result.period.currency)}</dd><dd>{result.smallSpending.transactionCount} expenses at or below {formatCurrency(result.smallSpending.threshold, result.period.currency)}</dd></div>
+          <div><dt>Expense count</dt><dd className="font-semibold">{result.frequency.transactionCount} · prior {result.frequency.comparisonTransactionCount}</dd></div>
+          <div><dt>Observed months</dt><dd>{result.coverage.requestedMonthsWithExpenses} of {result.coverage.requestedCalendarMonths} · completeness unknown</dd></div>
+        </dl>
+        <ul className="mt-3 divide-y divide-base-200">{result.categoryChanges.slice(0, 8).map((item) => <li key={item.category} className="flex justify-between gap-2 py-2 text-sm"><span>{item.category}</span><span>{formatCurrency(item.amount, result.period.currency)} · {item.changePercent === null ? 'no prior spend' : `${item.changePercent}% change`}</span></li>)}</ul>
+        <p className="mt-2 text-xs text-base-content/55">{result.recurringCandidates.items.length} possible recurring payments. Review in Analytics.</p>
+      </section>;
       if (name === 'get_monthly_summary') return <div key={`${name}-${index}`} className="space-y-3">
         <SummaryCard period={`Current month · ${result.period?.currentMonth || ''}`} data={result.currentMonth} currency={result.currency} />
         <SummaryCard period={`Previous month · ${result.period?.previousMonth || ''}`} data={result.previousMonth} currency={result.currency} />

@@ -29,6 +29,7 @@ export default function SmartInsights() {
   const [answer, setAnswer] = useState('');
   const [facts, setFacts] = useState([]);
   const [answerVerified, setAnswerVerified] = useState(null);
+  const [answerSource, setAnswerSource] = useState('');
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState('');
 
@@ -45,12 +46,14 @@ export default function SmartInsights() {
     setAnswer('');
     setFacts([]);
     setAnswerVerified(null);
+    setAnswerSource('');
     setError('');
     try {
       const { data } = await api.post('/ai/suggestions', { question: prompt }, { signal: controller.signal });
       setAnswer(data.answer || 'No answer was returned.');
       setFacts(Array.isArray(data.facts) ? data.facts : []);
       setAnswerVerified(data.answerVerified ?? null);
+      setAnswerSource(data.source || '');
     } catch (requestError) {
       if (controller.signal.aborted) return;
       if (requestError.response?.status === 401) {
@@ -107,7 +110,7 @@ export default function SmartInsights() {
 
         {answer && <div className="space-y-4" aria-live="polite">
           <article className="rounded-xl border border-base-300 bg-base-200/60 p-4 sm:p-5">
-            <div className="mb-3 flex items-center gap-2 text-xs font-medium text-base-content/50"><Bot size={15} className="text-primary" /> TRAC AI {answerVerified === true && <span className="ml-auto flex items-center gap-1 text-income"><CheckCircle2 size={13} /> Checked against account data</span>}</div>
+              <div className="mb-3 flex items-center gap-2 text-xs font-medium text-base-content/50"><Bot size={15} className="text-primary" /> TRAC AI {answerVerified === true && <span className="ml-auto flex items-center gap-1 text-income"><CheckCircle2 size={13} /> {answerSource === 'backend-fact-explanation' ? 'Based on account summaries' : 'Account figures available'}</span>}</div>
             <p className="whitespace-pre-wrap text-sm leading-7 text-base-content/85">{answer}</p>
           </article>
           <VerifiedFinancialFacts facts={facts} unverifiedAnswer={answerVerified === false} />

@@ -1,0 +1,2 @@
+status,explanation
+"passed","Disposable MongoDB integration test verified two sequential evaluations persist one small-spend and one budget notification. Concurrent processing was not measured."

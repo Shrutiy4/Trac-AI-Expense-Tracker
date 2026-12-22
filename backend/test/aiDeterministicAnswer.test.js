@@ -21,6 +21,13 @@ test('zero-income net savings avoid a misleading percentage', () => {
   assert.equal(deterministicFinancialAnswer('How much did I save last month?', zeroIncome), 'Your recorded net savings for 2026-09 are -100.00 INR.');
 });
 
+test('income and expense comparison reports verified amounts without an invented rate change', () => {
+  assert.equal(deterministicFinancialAnswer('Compare my income and expenses this month.', facts),
+    'For 2026-10, you recorded 5000.00 INR in income and 3000.00 INR in expenses. Your net savings were 2000.00 INR.');
+  assert.equal(deterministicFinancialAnswer('Compare my income and expenses last month.', facts),
+    'For 2026-09, you recorded 1000.00 INR in income and 400.00 INR in expenses. Your net savings were 600.00 INR.');
+});
+
 test('unsupported questions never receive a deterministic answer', () => {
   assert.equal(deterministicFinancialAnswer('How much did I spend in May?', facts), null);
   assert.equal(deterministicFinancialAnswer('How much did I spend this month and last month?', facts), null);

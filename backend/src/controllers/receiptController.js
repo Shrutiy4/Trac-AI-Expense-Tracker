@@ -121,7 +121,7 @@ export async function deleteReceipt(req, res) {
     const receipt = await Receipt.findOneAndUpdate(
       { _id: req.params.id, user: req.user.id, status: { $in: ['UPLOADED', 'PROCESSED', 'FAILED', 'DELETING', 'DELETE_FAILED'] }, confirmationLock: null },
       { $set: { status: 'DELETING', deletionError: '' } },
-      { new: true },
+      { returnDocument: 'after' },
     ).select('+filePath');
     if (!receipt) {
       const owned = await Receipt.exists({ _id: req.params.id, user: req.user.id });
@@ -158,7 +158,7 @@ export async function retryReceipt(req, res) {
     const receipt = await Receipt.findOneAndUpdate(
       { _id: req.params.id, user: req.user.id, status: 'FAILED', confirmedExpense: null },
       { $set: { status: 'UPLOADED', attempts: 0, nextAttemptAt: new Date(), lastError: '', processingStartedAt: null, processingToken: null } },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!receipt) return res.status(409).json({ message: 'This receipt cannot be retried. Reload its status or upload it again.' });
     res.status(202).json({ receipt: publicReceipt(receipt) });
@@ -222,7 +222,7 @@ export async function confirmReceipt(req, res) {
     reservation = randomUUID();
     const claimed = await Receipt.findOneAndUpdate(
       { _id: receipt._id, user: req.user.id, status: 'PROCESSED', confirmedExpense: null, confirmationLock: null },
-      { $set: { confirmationLock: reservation } }, { new: true },
+      { $set: { confirmationLock: reservation } }, { returnDocument: 'after' },
     );
     if (!claimed) return res.status(409).json({ message: 'This receipt is already being confirmed. Refresh its status and retry.' });
     const user = await User.findById(req.user.id).select('currency').lean();

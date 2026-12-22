@@ -8,6 +8,7 @@ import Category from '../models/Category.js';
 import RefreshSession from '../models/RefreshSession.js';
 import Receipt from '../models/Receipt.js';
 import CsvImport from '../models/CsvImport.js';
+import SpendingNotification from '../models/SpendingNotification.js';
 import { unlink } from 'node:fs/promises';
 import { SUPPORTED_CURRENCIES } from '../utils/currencies.js';
 import { getBudgetCurrencyUpdates, resolveBudgetCurrency } from '../utils/budgetCurrency.js';
@@ -19,7 +20,7 @@ export const updateTheme = async (req, res) => {
   const allowed = ['trac', 'autumn', 'halloween', 'light', 'dark', 'cupcake', 'corporate', 'business'];
   if (!allowed.includes(req.body?.theme)) return res.status(400).json({ message: 'Choose a supported theme.' });
   try {
-    const user = await User.findByIdAndUpdate(req.user.id, { $set: { theme: req.body.theme } }, { new: true });
+    const user = await User.findByIdAndUpdate(req.user.id, { $set: { theme: req.body.theme } }, { returnDocument: 'after' });
     if (!user) return res.status(404).json({ message: 'User not found.' });
     res.json({ message: 'Theme updated', theme: user.theme });
   } catch { res.status(500).json({ message: 'Theme could not be updated.' }); }
@@ -29,7 +30,7 @@ export const updateTheme = async (req, res) => {
 export const updateNotification = async (req, res) => {
   if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ message: 'enabled must be a boolean.' });
   try {
-    const user = await User.findByIdAndUpdate(req.user.id, { $set: { notificationsEnabled: req.body.enabled } }, { new: true });
+    const user = await User.findByIdAndUpdate(req.user.id, { $set: { notificationsEnabled: req.body.enabled } }, { returnDocument: 'after' });
     if (!user) return res.status(404).json({ message: 'User not found.' });
     res.json({ message: 'Notifications setting updated', enabled: user.notificationsEnabled });
   } catch { res.status(500).json({ message: 'Notification setting could not be updated.' }); }
@@ -39,7 +40,7 @@ export const updateTimeZone = async (req, res) => {
   const timeZone = req.body?.timeZone;
   if (!isValidTimeZone(timeZone)) return res.status(400).json({ message: 'Choose a valid IANA time zone.' });
   try {
-    const user = await User.findByIdAndUpdate(req.user.id, { $set: { timeZone } }, { new: true, runValidators: true }).select('timeZone');
+    const user = await User.findByIdAndUpdate(req.user.id, { $set: { timeZone } }, { returnDocument: 'after', runValidators: true }).select('timeZone');
     if (!user) return res.status(404).json({ message: 'User not found.' });
     res.json({ message: 'Reporting time zone updated.', timeZone: resolveTimeZone(user.timeZone) });
   } catch (error) {
@@ -73,7 +74,7 @@ export const updateCurrency = async (req, res) => {
     const current = await User.findById(req.user.id).select('currency weeklyBudget weeklyBudgetCurrency monthlyBudget monthlyBudgetCurrency');
     if (!current) return res.status(404).json({ message: 'User not found.' });
     const updates = { currency, ...getBudgetCurrencyUpdates(current) };
-    const user = await User.findByIdAndUpdate(req.user.id, { $set: updates }, { new: true, runValidators: true }).select('currency');
+    const user = await User.findByIdAndUpdate(req.user.id, { $set: updates }, { returnDocument: 'after', runValidators: true }).select('currency');
     if (!user) return res.status(404).json({ message: 'User not found.' });
     res.json({ message: 'Preferred currency updated. Existing records and budgets keep their original currencies.', currency: user.currency });
   } catch (error) {
@@ -281,6 +282,7 @@ export const deleteAccount = async (req, res) => {
       RefreshSession.deleteMany({ user: userId }),
       Receipt.deleteMany({ user: userId }),
       CsvImport.deleteMany({ user: userId }),
+      SpendingNotification.deleteMany({ user: userId }),
     ]);
     await User.findByIdAndDelete(userId);
 

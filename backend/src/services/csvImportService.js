@@ -97,9 +97,14 @@ function recordFailedRow(counters, rowNumber, reason) {
   if (counters.failedRows.length < 100) counters.failedRows.push({ row: rowNumber, reason });
 }
 
-function isLikelySchemaValid(Model, document) {
-  const validation = new Model(document).validateSync();
-  return validation ? Object.values(validation.errors).map((error) => error.message).join(' ') : null;
+async function isLikelySchemaValid(Model, document) {
+  try {
+    await new Model(document).validate();
+    return null;
+  } catch (validation) {
+    if (validation?.name !== 'ValidationError') throw validation;
+    return Object.values(validation.errors).map((error) => error.message).join(' ');
+  }
 }
 
 async function insertBatch(batch, user, currency, importId, counters) {
@@ -164,7 +169,7 @@ async function insertBatch(batch, user, currency, importId, counters) {
     if (!items.length) continue;
     const validItems = [];
     for (const item of items) {
-      const validationMessage = isLikelySchemaValid(Model, item.document);
+      const validationMessage = await isLikelySchemaValid(Model, item.document);
       if (validationMessage) recordFailedRow(counters, item.rowNumber, validationMessage);
       else validItems.push(item);
     }

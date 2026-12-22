@@ -89,7 +89,7 @@ test('AI refuses personal queries that need unavailable transaction search or pe
   assert.equal(unsupportedPersonalDataRequest('What are my biggest expenses?'), false);
   assert.equal(unsupportedPersonalDataRequest('List my transactions with merchants'), true);
   assert.equal(unsupportedPersonalDataRequest('What were my subscriptions last year?'), true);
-  assert.equal(unsupportedPersonalDataRequest('How much did I spend in May?'), true);
+  assert.equal(unsupportedPersonalDataRequest('How much did I spend in May?'), false);
   assert.equal(unsupportedPersonalDataRequest('What did I buy in May?'), true);
   assert.equal(unsupportedPersonalDataRequest('What was my income for March 2025?'), true);
   assert.equal(unsupportedPersonalDataRequest('How much did I spend in 2024?'), true);

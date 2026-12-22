@@ -16,6 +16,51 @@ function request(question, userId = 'authenticated-user') {
   return { body: { question }, user: { id: userId }, requestId: '00000000-0000-4000-8000-000000000001' };
 }
 
+test('unconfirmed personal comparisons fall back to facts', async () => {
+  const summary = { currency: 'INR', period: { currentMonth: '2026-12', previousMonth: '2026-11' },
+    currentMonth: { income: 5000, expenses: 1200, netSavings: 3800 },
+    previousMonth: { income: 4000, expenses: 960, netSavings: 3040 } };
+  const handler = createAISuggestionsController({
+    getApiKey: () => 'test-only-key',
+    post: async () => ({ data: { choices: [{ message: { content: 'Your savings rate is higher this month.' } }] } }),
+    runFinancialTool: async () => summary,
+  });
+  const res = responseHarness();
+  await handler(request('Why did my spending increase?'), res);
+  assert.equal(res.body.source, 'deterministic-fallback');
+  assert.deepEqual(res.body.facts[0].result, summary);
+});
+
+test('a selected backend-calculated sentence is returned with its facts', async () => {
+  const handler = createAISuggestionsController({
+    getApiKey: () => 'test-only-key',
+    post: async () => ({ data: { choices: [{ message: { content: 'Recorded savings rate was unchanged between 2026-11 and 2026-12.' } }] } }),
+    runFinancialTool: async () => ({ currency: 'INR', period: { currentMonth: '2026-12', previousMonth: '2026-11' },
+      currentMonth: { income: 5000, expenses: 1200, netSavings: 3800 },
+      previousMonth: { income: 4000, expenses: 960, netSavings: 3040 } }),
+  });
+  const res = responseHarness();
+  await handler(request('Why did my spending increase?'), res);
+  assert.equal(res.body.source, 'backend-fact-explanation');
+});
+
+test('income and expense comparison uses verified facts without calling the provider', async () => {
+  let calls = 0;
+  const handler = createAISuggestionsController({
+    getApiKey: () => 'test-only-key',
+    post: async () => { calls += 1; },
+    getMonthlyFacts: async () => ({
+      currency: 'INR', period: { currentMonth: '2026-12' },
+      currentMonth: { income: 5000, expenses: 1200, netSavings: 3800, savingsRatePercent: 76 },
+    }),
+  });
+  const res = responseHarness();
+  await handler(request('Compare my income and expenses this month.'), res);
+  assert.equal(res.body.source, 'deterministic-analytics');
+  assert.match(res.body.answer, /5000.00 INR.*1200.00 INR.*3800.00 INR/);
+  assert.equal(calls, 0);
+});
+
 test('deterministic monthly questions use backend facts without calling OpenRouter', async () => {
   let providerCalls = 0;
   let factRequest;
@@ -48,6 +93,11 @@ test('specific category totals use an owner-scoped deterministic aggregation wit
   const handler = createAISuggestionsController({
     getApiKey: () => 'test-only-key',
     post: async () => { providerCalls += 1; },
+    runFinancialTool: async (name, args, owner) => {
+      assert.equal(name, 'get_expense_details');
+      assert.equal(owner, 'authenticated-user');
+      return { currency: 'INR', category: 'food', amount: 325.5, period: args.period };
+    },
     getMonthlyFacts: async (...args) => {
       factRequest = args;
       return {
@@ -100,7 +150,10 @@ test('backend selects the financial tool; model numeric claims fall back to veri
       calls.push({ url, body, config });
       return { data: { choices: [{ message: { content: 'Your spending rose by 28% because of larger purchases.' } }], usage: { prompt_tokens: 120, completion_tokens: 20 } } };
     },
-    runFinancialTool: async (...args) => { toolExecutions.push(args); return { currency: 'INR', currentMonth: { expenses: 900 }, previousMonth: { expenses: 600 } }; },
+    runFinancialTool: async (...args) => { toolExecutions.push(args); return { currency: 'INR',
+      period: { currentMonth: '2026-10', previousMonth: '2026-09' },
+      currentMonth: { income: 1000, expenses: 900, netSavings: 100 },
+      previousMonth: { income: 1000, expenses: 600, netSavings: 400 } }; },
   });
   const res = responseHarness();
   await handler(request('Why did my spending increase?', 'verified-owner-id'), res);
@@ -116,7 +169,11 @@ test('backend selects the financial tool; model numeric claims fall back to veri
   assert.equal(calls[0].config.headers.Authorization, 'Bearer test-only-key');
   assert.equal(calls[0].body.messages[1].content, JSON.stringify('Why did my spending increase?'));
   assert.equal(calls[0].body.tools, undefined, 'provider tool calling is not used');
-  assert.deepEqual(JSON.parse(calls[0].body.messages.at(-1).content), { backendFacts: [{ name: 'get_monthly_summary', result: { currency: 'INR', currentMonth: { expenses: 900 }, previousMonth: { expenses: 600 } } }] });
+  const factsMessage = calls[0].body.messages.find((message) => message.content.includes('"backendFacts"'));
+  assert.deepEqual(JSON.parse(factsMessage.content), { backendFacts: [{ name: 'get_monthly_summary', result: { currency: 'INR',
+    period: { currentMonth: '2026-10', previousMonth: '2026-09' },
+    currentMonth: { income: 1000, expenses: 900, netSavings: 100 },
+    previousMonth: { income: 1000, expenses: 600, netSavings: 400 } } }] });
 });
 
 test('malicious model tool calls are ignored; only backend-selected tools run', async () => {

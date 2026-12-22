@@ -21,6 +21,8 @@ import mongoose from 'mongoose';
 import errorHandler from './middleware/errorHandler.js';
 import { startReceiptWorker } from './workers/receiptWorker.js';
 import { startCsvImportWorker } from './workers/csvImportWorker.js';
+import { startSpendingNotificationWorker } from './workers/spendingNotificationWorker.js';
+import spendingNotificationRoutes from './routes/spendingNotificationRoutes.js';
 import { getAllowedOrigins, isAllowedOrigin } from './config/allowedOrigins.js';
 import { logSafeError } from './utils/safeLogger.js';
 import { createMongoCommandMetrics } from './utils/mongoCommandMetrics.js';
@@ -82,13 +84,14 @@ app.use('/api/meta', metaRoutes);
 
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/notifications', spendingNotificationRoutes);
 app.get('/api/docs', (_req, res) => res.json(openApiSpec));
 app.get('/api/docs/openapi.json', (_req, res) => res.json(openApiSpec));
 
 app.get('/health/live', (_req, res) => res.json({ status: 'alive' }));
 app.get('/health/ready', (_req, res) => {
   const mongodb = mongoose.connection.readyState === 1 ? 'ready' : 'unavailable';
-  const workers = { receipt: workerStatus.receipt, csvImport: workerStatus.csvImport };
+  const workers = { ...workerStatus };
   const ready = !shuttingDown && mongodb === 'ready' && Object.values(workers).every((status) => status === 'running');
   res.status(ready ? 200 : 503).json({
     status: ready ? 'ready' : 'not_ready',
@@ -114,7 +117,7 @@ app.use(errorHandler);
 let httpServer;
 let workerController;
 let workerTasks = [];
-const workerStatus = { receipt: 'starting', csvImport: 'starting' };
+const workerStatus = { receipt: 'starting', csvImport: 'starting', spendingNotifications: 'starting' };
 let mongoCommandMetrics;
 let shutdownPromise;
 let shuttingDown = false;
@@ -175,6 +178,7 @@ connectDB().then(() => {
     workerTasks = [
       runWorker('receipt', startReceiptWorker),
       runWorker('csvImport', startCsvImportWorker),
+      runWorker('spendingNotifications', startSpendingNotificationWorker),
     ];
 }).catch((error) => {
     logSafeError('api_startup_failed', error);

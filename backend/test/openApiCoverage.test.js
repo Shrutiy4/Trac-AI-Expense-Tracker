@@ -10,7 +10,7 @@ test('OpenAPI spec documents every current product route family and the SSE endp
     '/api/goals', '/api/goals/{id}', '/api/meta/categories', '/api/meta/groups',
     '/api/imports/csv', '/api/imports/csv/preview', '/api/imports/csv/import', '/api/imports/csv/{id}/events',
     '/api/ocr', '/api/ocr/upload', '/api/ocr/{id}/events', '/api/dashboard/summary',
-    '/api/analytics/annual-cash-flow', '/api/ai/suggestions', '/api/user/profile',
+    '/api/analytics/annual-cash-flow', '/api/analytics/consumption', '/api/ai/suggestions', '/api/user/profile',
     '/api/user/budget', '/api/user/settings/theme', '/api/user/settings/notifications',
     '/api/user/settings/time-zone', '/api/user/settings/currency', '/api/user/change-password',
     '/api/user/verify-password', '/api/user/delete', '/api/docs', '/api/docs/openapi.json',

@@ -11,7 +11,7 @@ export function classifyBudget(spent, budget, budgetCurrency, summaryCurrency) {
 }
 
 export function buildCategoryBreakdown(rows = []) {
-  const categories = rows.map((row) => ({ name: row._id || 'Uncategorized', value: cents(row.value) }));
+  const categories = rows.map((row) => ({ name: row._id || row.name || 'Uncategorized', value: cents(row.value) }));
   const total = cents(categories.reduce((sum, item) => sum + item.value, 0));
   return {
     total,

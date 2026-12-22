@@ -1,0 +1,4 @@
+measurement,status,reason
+tool_parameter_accuracy,unmeasured,Direct tool calls used specified arguments rather than question-derived arguments
+date_range_accuracy,unmeasured,No independent date boundary question evaluation
+correct_abstention,unmeasured,Controller question evaluation not executed

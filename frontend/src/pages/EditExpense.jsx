@@ -4,7 +4,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Save } from 'lucide-react';
 import axios from '../lib/axios';
 import toast from 'react-hot-toast';
-import { formatReceiptDateInput } from '../utils/localDate';
+import { formatTransactionDateInput } from '../utils/localDate';
 
 const EditExpense = () => {
   const { id } = useParams();
@@ -55,7 +55,7 @@ const EditExpense = () => {
         const data = res.data;
 
         // Format date and amount
-        const formattedDate = formatReceiptDateInput(data.date);
+        const formattedDate = formatTransactionDateInput(data.date);
 
         setForm({
           ...data,

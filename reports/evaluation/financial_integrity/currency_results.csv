@@ -1,0 +1,3 @@
+check,expected,status
+January INR total excludes USD,1500,verified_in_integration_test
+cross currency conversion,not_supported,not_applicable

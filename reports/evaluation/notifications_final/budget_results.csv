@@ -1,0 +1,7 @@
+spent,budget,budgetCurrency,currency,expected,actual,match
+"79","100","INR","INR","ok","ok","true"
+"80","100","INR","INR","warning","warning","true"
+"100","100","INR","INR","over","over","true"
+"120","100","INR","INR","over","over","true"
+"100","100","USD","INR","currency-mismatch","currency-mismatch","true"
+"0","","INR","INR","","","true"

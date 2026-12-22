@@ -11,6 +11,8 @@ node_modules
 /backend/.node_modules-archive-preserved/
 dist
 dist-ssr
+__pycache__/
+*.pyc
 *.local
 /backend/uploads/
 uploads/

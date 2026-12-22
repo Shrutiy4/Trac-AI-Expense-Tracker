@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import api from '../lib/axios';
 import { formatCurrency } from '../utils/formatCurrency';
 import { getCurrentCalendarYear } from '../utils/localDate';
+import ConsumptionInsights from '../components/ConsumptionInsights';
 
 const COLORS = Array.from({ length: 8 }, (_, index) => `var(--chart-category-${index + 1})`);
 const chartTooltipStyle = { background: 'var(--chart-tooltip-bg)', border: '1px solid var(--chart-tooltip-border)', borderRadius: 12, color: 'var(--chart-tooltip-text)' };
@@ -106,6 +107,8 @@ export default function Analytics() {
       <div><p className="trac-eyebrow">Your money, over time</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">Analytics</h1><p className="mt-2 text-sm text-base-content/55">Income, spending, and net savings from your recorded transactions.</p></div>
       <label className="form-control w-full sm:w-44"><span className="label-text mb-1 text-xs text-base-content/50">Calendar year</span><select className="select select-bordered h-11 rounded-xl border-base-300 bg-base-100" value={year} onChange={(event) => setYear(Number(event.target.value))}>{Array.from({ length: 8 }, (_, index) => getCurrentCalendarYear() - index).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
     </header>
+
+    <ConsumptionInsights />
 
     <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label={`Annual totals for ${year}`}>
       {metrics.map((metric) => <article key={metric.label} className="trac-panel min-w-0 p-4 sm:p-5"><p className="text-sm text-base-content/50">{metric.label} · {year}</p>{reportLoading ? <div className="skeleton mt-3 h-8 w-3/4" role="status" /> : <p className={`mt-3 truncate text-2xl font-semibold tabular-nums ${metric.tone}`}>{!report ? '—' : metric.type === 'percent' ? metric.value === null ? 'Not available' : `${Number(metric.value).toFixed(1)}%` : formatCurrency(metric.value || 0, currency)}</p>}<p className="mt-2 text-xs text-base-content/40">{metric.type === 'percent' ? 'Net savings divided by income' : `Recorded in ${currency}`}</p></article>)}

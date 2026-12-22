@@ -8,6 +8,7 @@ import RateLimitBucket from '../../src/models/RateLimitBucket.js';
 import Receipt from '../../src/models/Receipt.js';
 import RefreshSession from '../../src/models/RefreshSession.js';
 import User from '../../src/models/User.js';
+import SpendingNotification from '../../src/models/SpendingNotification.js';
 
 export const schemaIndexModels = [
   Category,
@@ -20,4 +21,5 @@ export const schemaIndexModels = [
   Receipt,
   RefreshSession,
   User,
+  SpendingNotification,
 ];

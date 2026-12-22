@@ -1,0 +1,5 @@
+check,status
+exact fingerprint duplicate rejected,verified_in_consumption_integration_test
+negative expense validation,verified_in_consumption_integration_test
+cross currency conversion,not_supported
+updates_and_deletes,covered_by_individual_functional_tests_not_independently_reconciled_here

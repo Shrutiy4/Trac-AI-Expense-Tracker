@@ -1,0 +1,7 @@
+id,priority,blocker,evidence,required_action,status
+B01,release,Security and privacy assessment outstanding,Security-focused review and tests not performed,Arrange qualified review and resolve findings,Open
+B02,release,Full CI suite unverified,Only selected functional backend tests ran,Run complete authorized CI validation in isolated infrastructure,Open
+B03,release,Live provider verification unavailable,Lab had no provider configured,Configure approved staging credentials and validate bounded synthetic requests,Open
+B04,release,Hosted staging not configured,Local Compose passed only,Select hosting and validate HTTPS storage monitoring and rollback,Open
+B05,release,Browser coverage incomplete,Receipt extraction and deletion not verified in browser,Run remaining disposable browser journeys and inspect network evidence,Open
+B06,release,Grounding coverage limited,Only monthly comparison sentences are approved,Evaluate additional supported tool responses before expanding,Open

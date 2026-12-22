@@ -1,0 +1,2 @@
+status,explanation
+"not_implemented","Period-based unique keys suppress repeats; no separate cooldown timer is implemented."

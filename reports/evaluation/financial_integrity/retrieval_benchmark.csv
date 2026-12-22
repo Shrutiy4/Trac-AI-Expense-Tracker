@@ -1,0 +1,3 @@
+check,expected,observed,status
+assistant structured fact checks,55,55,verified_catalog_model_run
+assistant prose correctness,not_applicable,not_equivalent_to_fact_checks,see_assistant_quality

@@ -1,0 +1,4 @@
+type,tp,fp,fn,precision,recall
+"SMALL_SPEND","20","0","0","1","1"
+"CATEGORY_GROWTH","16","0","0","1","1"
+"RECURRING","14","0","0","1","1"

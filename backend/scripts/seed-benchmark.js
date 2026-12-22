@@ -22,7 +22,7 @@ export async function seedBenchmark() {
   try {
     const user = await User.findOneAndUpdate({ username: BENCHMARK_USERNAME }, {
       $setOnInsert: { email: 'benchmark-user@invalid.local', password: randomBytes(32).toString('hex'), currency: 'INR' },
-    }, { upsert: true, new: true, setDefaultsOnInsert: true });
+    }, { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true });
     await Expense.deleteMany({ user: user._id });
     await Expense.syncIndexes();
     const end = Date.now();

@@ -1,0 +1,7 @@
+check,expected,observed,status
+January recorded INR expenses,1500,1500,verified_in_integration_test
+January expense count,6,6,verified_in_integration_test
+December recorded INR expenses,625,625,verified_in_integration_test
+January change INR,875,875,verified_in_integration_test
+January change percent,140,140,verified_in_integration_test
+January small spending INR,450,450,verified_in_integration_test

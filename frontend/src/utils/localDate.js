@@ -50,3 +50,12 @@ export function formatReceiptDateInput(value) {
   const parsed = value instanceof Date ? value : new Date(value);
   return Number.isNaN(parsed.getTime()) ? '' : formatLocalDateInput(parsed);
 }
+
+// Stored transaction timestamps represent a day in the reporting timezone.
+// Preserve calendar-only values as supplied by date inputs or OCR.
+export function formatTransactionDateInput(value) {
+  if (!value) return '';
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const parsed = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(parsed.getTime()) ? '' : formatLocalDateInput(parsed);
+}

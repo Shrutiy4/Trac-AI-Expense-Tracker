@@ -1,0 +1,4 @@
+check,expected,observed,status
+January Asia Kolkata INR total,1525,1525,verified_in_integration_test
+January Asia Kolkata count,7,7,verified_in_integration_test
+empty period amount,0,0,verified_in_integration_test

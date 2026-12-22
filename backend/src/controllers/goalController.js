@@ -106,7 +106,7 @@ export async function updateGoal(req, res) {
         ...(fields.deadline ? { deadlineTimeZone: req.timeZone || 'UTC' } : {}),
         status,
       },
-    }, { new: true, runValidators: true });
+    }, { returnDocument: 'after', runValidators: true });
     res.json({ goal: serialize(goal) });
   } catch (err) {
     logSafeError('goal_update_failed', err, req.requestId);
@@ -158,7 +158,7 @@ export async function addGoalContribution(req, res) {
         { $set: { savedAmount: { $round: [{ $add: ['$savedAmount', amount] }, 2] } } },
         { $set: { status: { $cond: [{ $gte: ['$savedAmount', '$targetAmount'] }, 'COMPLETE', 'ACTIVE'] } } },
       ],
-      { new: true },
+      { returnDocument: 'after', updatePipeline: true },
     );
     if (!goal) return res.status(409).json({ message: 'Goal progress changed. Reload the goal and try again.' });
     res.json({ goal: serialize(goal) });

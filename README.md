@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/M-Arsalan-S/Trac---AI-Expense-Tracker/actions/workflows/ci.yml/badge.svg)
 
-**Trac is a personal finance app for recording income and expenses, tracking goals, and understanding spending with backend-verified analytics and AI explanations.**
+**Trac is a personal finance app for recording income and expenses, tracking goals, and understanding spending with backend-calculated analytics and AI explanations.**
 
 **Live demo:** `https://your-deployed-demo.example.com` (not deployed yet)
 
@@ -18,7 +18,7 @@
 - CSV preview, column mapping, normalized import, duplicate review, and saved asynchronous job results.
 - Receipt image upload, asynchronous OCR when Mindee is configured, review of extracted fields, and explicit confirmation before expense creation.
 - MongoDB-backed dashboard summaries and annual/category analytics.
-- AI questions answered from deterministic analytics or a backend-selected, allowlisted financial tool; Mistral explains bounded server-calculated facts and does not query MongoDB.
+- AI questions answered from deterministic analytics or a backend-selected financial tool. An optional OpenRouter or Groq model explains bounded server-calculated facts without querying MongoDB.
 - Responsive React interface with dashboard, transactions, income, goals, analytics, import, receipt review, settings, and AI assistant pages.
 
 ## Architecture
@@ -64,7 +64,7 @@ npm run dev --prefix backend
 npm run dev --prefix frontend
 ```
 
-Open the Vite URL (usually `http://localhost:5173`). Optional Mindee and OpenRouter keys enable their external services; without them, core manual entry, analytics, and deterministic AI answers remain available.
+Open the Vite URL (usually `http://localhost:5173`). Optional Mindee and AI provider credentials enable their external services. Core manual entry, analytics, and deterministic answers remain available without them.
 
 ## Tests and checks
 
@@ -80,4 +80,4 @@ CI runs backend tests against a temporary MongoDB service, frontend tests/lint/b
 
 ## Deployment and operations
 
-Review [deployment steps](docs/DEPLOYMENT.md), [API and data flows](docs/FEATURE_FLOWS_AND_INTERVIEW.md), and [current implementation status](docs/ARCHITECTURE_STATUS.md). AA and SMS connectors are not live integrations. Benchmark results are not published until the reproducible procedure in [docs/PERFORMANCE.md](docs/PERFORMANCE.md) has been run on a named machine.
+Review [deployment steps](docs/DEPLOYMENT.md), [architecture](ARCHITECTURE.md), [testing](TESTING.md), [AI evaluation](AI_EVALUATION.md), and [known limitations](KNOWN_LIMITATIONS.md). AA and SMS connectors are not live integrations. Benchmark results are not published until the reproducible procedure in [docs/PERFORMANCE.md](docs/PERFORMANCE.md) has been run on a named machine.

@@ -155,7 +155,7 @@ export const updateExpense = async (req, res) => {
         if (updates.merchant !== undefined || updates.title !== undefined) updates.merchant = normalized.merchant || updates.merchant || current.merchant;
         updates.normalizedMerchant = normalized.normalizedMerchant;
         updates.dedupFingerprint = normalized.fingerprint;
-        const updated = await Expense.findOneAndUpdate({ _id: req.params.id, user: req.user.id }, { $set: updates }, { new: true, runValidators: true });
+        const updated = await Expense.findOneAndUpdate({ _id: req.params.id, user: req.user.id }, { $set: updates }, { returnDocument: 'after', runValidators: true });
         if (!updated) return res.status(404).json({ message: 'Expense not found' });
         res.json(updated);
     } catch (error) {
@@ -184,7 +184,7 @@ export const markExpenseReviewed = async (req, res) => {
     const expense = await Expense.findOneAndUpdate(
       { _id: req.params.id, user: req.user.id },
       { $set: { needsReview: false } },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     );
     if (!expense) return res.status(404).json({ message: 'Expense not found' });
     res.json({ expense: publicExpense(expense), reviewed: true });

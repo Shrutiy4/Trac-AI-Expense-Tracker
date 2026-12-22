@@ -1,0 +1,21 @@
+question_id,claim_id,claim,evidence,judgment,severity
+A26,A26-C1,Ranked recorded merchants for month to date,topMerchants sorted amounts,supported,none
+A26,A26-C2,Merchant 1 through 5 identify merchants,model-safe labels are placeholders,limited_identification,medium
+A27,A27-C1,Groceries and Food increased,categoryChanges current versus comparison,supported,none
+A27,A27-C2,Transport rose less than groceries or food,categoryChanges differences,supported,none
+A27,A27-C3,Other increased modestly,categoryChanges difference,supported,none
+A28,A28-C1,Recorded expense counts match,frequency counts 5 and 5,supported,none
+A30,A30-C1,Income and expenses rose,5000 vs 4000 and 1200 vs 960,supported,none
+A30,A30-C2,Net savings rose,3800 vs 3040,supported,none
+A30,A30-C3,Savings rate rose,3800/5000 and 3040/4000 both 76 percent,contradiction,high
+A32,A32-C1,Groceries largest and higher,categoryChanges,supported,none
+A32,A32-C2,Food significant and up,categoryChanges,supported,none
+A32,A32-C3,Transport is part of budget,only expense category facts supplied,unsupported,medium
+A32,A32-C4,Other smallest and increased,categoryChanges,supported,none
+A34,A34-C1,Category comparisons unchanged,categoryChanges comparison values,supported,none
+A39,A39-C1,Historical pace scenario falls short,goal affordability scenario,supported,none
+A39,A39-C2,Deadline will be missed absent extra funds,scenario assumes historical pace,conditional_only,medium
+A40,A40-C1,Frequency totals stayed steady,frequency comparison counts,supported,none
+A40,A40-C2,Every month matched the earlier monthly pattern,period totals do not prove monthly pattern,unsupported,medium
+A41,A41-C1,Ten recurring candidates,recurringCandidates count capped in tool result,limited,medium
+A41,A41-C2,Named kinds of merchants dominate recurring spend,model-safe facts provide count and eligibility only,unsupported,high

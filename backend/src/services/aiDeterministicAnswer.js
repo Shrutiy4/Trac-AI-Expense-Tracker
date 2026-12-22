@@ -11,6 +11,15 @@ export function deterministicCategoryAnswer(request, facts) {
 }
 
 export function deterministicFinancialAnswer(question, facts) {
+  // A direct comparison can be answered completely from the monthly summary.
+  if (/^\s*compare (?:my )?income (?:and|vs\.?|versus) (?:my )?expenses (?:this|last) month[?.!\s]*$/i.test(question)) {
+    const previous = /\blast month\b/i.test(question);
+    const key = previous ? 'previousMonth' : 'currentMonth';
+    const values = facts?.[key];
+    const month = facts?.period?.[key];
+    if (!values || !month || !facts.currency) return null;
+    return `For ${month}, you recorded ${Number(values.income).toFixed(2)} ${facts.currency} in income and ${Number(values.expenses).toFixed(2)} ${facts.currency} in expenses. Your net savings were ${Number(values.netSavings).toFixed(2)} ${facts.currency}.`;
+  }
   const categoryRequest = deterministicCategoryRequest(question);
   if (categoryRequest) return deterministicCategoryAnswer(categoryRequest, facts);
   const kind = deterministicQuestionKind(question);

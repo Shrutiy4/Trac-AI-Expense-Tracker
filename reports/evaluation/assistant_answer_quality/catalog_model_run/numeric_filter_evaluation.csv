@@ -1,0 +1,46 @@
+"id","generated","rejected","validity","falsePositive","falseNegative"
+"A26","Your top merchants for the month‑to‑date period are:
+
+- Merchant 1  
+- Merchant 2  
+- Merchant 3  
+- Merchant 4  
+- Merchant 5  
+
+These rankings come from the recorded expenses you have for this month. The data set is limited to the months that contain at least one expense, so it may not capture every transaction you made. If you want a more complete picture, you could review any missing periods or additional transaction records.","true","human_review_required","unscored","unscored"
+"A27","Your spending for this month (up to today) shows a few clear patterns:
+
+- **Groceries**: You’ve spent more than you did last month, indicating a higher grocery bill this month.
+- **Food**: Similar to groceries, the food category is up compared with the previous month.
+- **Transport**: The transport spend has also increased, though the rise is smaller than for groceries or food.
+- **Other**: This category has seen a modest increase as well.
+
+Because the current month isn’t finished yet, the totals are still a snapshot and could change as more transactions come in. The figures above are based on the most recent data available.","true","human_review_required","unscored","unscored"
+"A28","Your spending frequency this month matches the previous month, with the same number of recorded expenses. This figure comes from the transactions that were captured in the system, so it reflects only what was recorded and may not include every purchase you made.","false","human_review_required","unscored","unscored"
+"A30","This month’s income has increased compared to the previous month, while expenses have also risen. As a result, your net savings and savings rate are higher than last month. Because the current month is still ongoing, the figures are provisional and may change as the month completes.","false","human_review_required","unscored","unscored"
+"A32","You’ve spent most of your money on a few key areas this month:
+
+- **Groceries**: The largest share of your spending, and it’s higher than last month.
+- **Food**: Also a significant portion, and it’s up compared to the previous month.
+- **Transport**: A smaller but still noticeable part of your budget, slightly higher than before.
+- **Other**: The smallest category, but it’s increased a bit from last month.
+
+Because the month isn’t finished yet, these figures are only a snapshot and could change as more transactions come in. The numbers shown are based on the data the app has processed so far.","true","human_review_required","unscored","unscored"
+"A34","None of the categories showed an increase over the last three months.  
+The data for each category (Groceries, Food, Transport, Other) lists the same amount and transaction count for the current period and the comparison period, resulting in a 0 % change.  
+
+Keep in mind that this insight is based only on the recorded expenses that were captured; it may not reflect all of your spending.","true","human_review_required","unscored","unscored"
+"A39","Based on the latest data, the projected savings you would accumulate over the next six months are below what’s needed to reach the laptop goal. The scenario uses your average net savings from the last three complete months as a basis, so it’s a historical‑pace estimate rather than a guarantee. Because the projected contributions fall short of the remaining amount, you would not meet the target by the deadline unless you increase your monthly saving rate or find additional funds.","true","human_review_required","unscored","unscored"
+"A40","Your spending frequency has stayed steady over the last three months. The number of recorded expenses each month matches the same pattern you saw in the earlier three‑month period, so there’s no noticeable increase or decrease in how often you’re making purchases.  
+
+Because the data only covers months with at least one recorded expense, we can’t be sure it captures every transaction, and the overall completeness of the records isn’t confirmed. Thus, while the trend shows consistency, it’s based on the available expense data and may not reflect every purchase you make.","true","human_review_required","unscored","unscored"
+"A41","Based on the data you shared, the system has flagged **10 recurring‑expense candidates** that appear consistently over the past six months. These are grouped mainly into the following spending categories:
+
+- **Groceries** – regular purchases at a few key grocery outlets.  
+- **Food** – frequent dining‑out or take‑away orders.  
+- **Transport** – routine travel or commuting costs.  
+- **Other** – miscellaneous recurring items that don’t fit the above groups.
+
+The top merchants that show up most often in these recurring patterns include a handful of retailers and service providers (for example, a grocery chain, a food delivery service, a transport provider, a local shop, and a smaller vendor). Each of these merchants accounts for a noticeable share of the recurring spend.
+
+Because the system only sees recorded transactions, it can’t confirm that every recurring bill or subscription has been captured. The list of candidates is based on rule‑based detection, so it may include some one‑time or irregular purchases that happen to repeat by chance. If you want a more precise inventory, you could review the individual transaction details for each merchant or category.","true","human_review_required","unscored","unscored"

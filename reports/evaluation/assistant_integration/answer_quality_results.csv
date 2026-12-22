@@ -1,0 +1,5 @@
+measurement,status,reason
+live_answer_correctness,unmeasured,No configured provider credential in shell
+evidence_support,unmeasured,No live responses or independent annotations
+unsupported_claim_rate,unmeasured,No live responses or independent annotations
+completeness,unmeasured,No live responses or independent annotations

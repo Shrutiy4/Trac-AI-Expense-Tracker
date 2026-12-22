@@ -22,7 +22,7 @@ async function claimReceipt() {
       { status: 'UPLOADED', nextAttemptAt: { $lte: now } },
       staleReceiptSelector(now, STALE_LOCK_MS),
     ],
-  }, { $set: { status: 'PROCESSING', processingStartedAt: now, processingToken, lastError: '' }, $inc: { attempts: 1 } }, { new: true, sort: { createdAt: 1 } }).select('+filePath +processingToken');
+  }, { $set: { status: 'PROCESSING', processingStartedAt: now, processingToken, lastError: '' }, $inc: { attempts: 1 } }, { returnDocument: 'after', sort: { createdAt: 1 } }).select('+filePath +processingToken');
 }
 
 async function processReceipt(receipt, requestPrediction) {

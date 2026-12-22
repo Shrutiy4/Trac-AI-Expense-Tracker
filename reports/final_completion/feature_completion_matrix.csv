@@ -1,0 +1,15 @@
+feature,implemented,tested,quantitatively_evaluated,real_world_evidence,deployment_ready
+Transaction management,Verified,Partially verified,Not verified,Not verified,Partially verified
+Rule-based categorisation,Verified,Verified,Verified,Not verified,Partially verified
+ML categorisation,Not applicable,Verified,Verified,Not verified,Not applicable
+Hybrid categorisation,Not applicable,Verified,Verified,Not verified,Not applicable
+Receipt OCR,Verified,Partially verified,Blocked,Blocked,Partially verified
+Financial assistant,Verified,Partially verified,Verified,Not verified,Partially verified
+Financial tool retrieval,Verified,Verified,Verified,Not verified,Partially verified
+LLM answer grounding,Verified,Partially verified,Partially verified,Not verified,Blocked
+Notifications,Verified,Partially verified,Partially verified,Not verified,Partially verified
+Analytics,Verified,Verified,Verified,Not verified,Partially verified
+Authentication,Verified,Not verified,Not applicable,Not verified,Blocked
+Database,Verified,Verified,Partially verified,Not verified,Partially verified
+Frontend,Verified,Partially verified,Not verified,Not verified,Partially verified
+Deployment,Verified,Partially verified,Not applicable,Not verified,Blocked

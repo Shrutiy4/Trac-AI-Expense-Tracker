@@ -4,6 +4,7 @@ import AppErrorBoundary from './components/AppErrorBoundary';
 import Navbar from './components/Navbar';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
+const SpendingNotifications = lazy(() => import('./pages/SpendingNotifications'));
 const Expenses = lazy(() => import('./pages/Expenses'));
 const SmartInsights = lazy(() => import('./pages/SmartInsights'));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -51,6 +52,7 @@ const App = () => {
         <Route path="import-csv" element={<ImportCsv />} />
         <Route path="categories" element={<Categories />} />
         <Route path="analytics" element={<Analytics />} />
+        <Route path="notifications" element={<SpendingNotifications />} />
         <Route path="expenses/:id" element={<ExpenseDetails />} />
         <Route path="expenses/:id/edit" element={<EditExpense />} />
         <Route path="add-expense" element={<AddExpense />} />
